@@ -32,6 +32,7 @@ st.markdown(
       .block-container, [data-testid="stMainBlockContainer"] {padding: 0 !important; max-width: 100% !important;}
       [data-testid="stMain"], [data-testid="stAppViewContainer"] > section {padding-top: 0 !important;}
       [data-testid="stVerticalBlock"] {gap: 0 !important;}
+      html, body, .stApp, [data-testid="stAppViewContainer"], [data-testid="stMain"] {overflow: hidden !important; overscroll-behavior: none;}
       [data-testid="stAppViewContainer"] {background: #312e2b;}
       iframe {border: 0; display: block;}
     </style>

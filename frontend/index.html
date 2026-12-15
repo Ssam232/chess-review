@@ -333,6 +333,8 @@ html.layout-phone .pz-btns button{flex:1;min-height:46px}
 html.layout-phone .ls-ctrl button{min-height:46px;flex:1}
 /* phone lessons: board, the coach's note and the controls on one screen; the reading underneath */
 html.layout-phone .app.mode-learn #ptop,html.layout-phone .app.mode-learn #pbot{display:none}
+html.layout-phone .app.mode-learn:not(.ls-open) .boardcol{display:none}
+html.layout-phone .app.mode-learn:not(.ls-open) .right{padding-top:6px}
 html.layout-phone #learnPanel:not([hidden]):has(#lsBack){display:flex;flex-direction:column}
 html.layout-phone #learnPanel .ls-back{order:0;align-self:flex-start;font-size:12.5px;padding:0;min-height:0}
 html.layout-phone #learnPanel .ls-ctrl button{min-height:42px;padding:6px 8px}

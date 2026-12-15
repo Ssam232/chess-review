@@ -8,6 +8,8 @@
   // ================= mode switching =================
   const right = document.querySelector(".right"), app = document.querySelector(".app");
   function setMode(m) {
+    // leaving a puzzle or lesson mid-move: give the board back to normal scrolling
+    INPUT = null; SEL = null; svg.classList.remove("inputting");
     if (typeof analyzing !== "undefined" && analyzing) return;
     MODE = m; INPUT = null; SEL = null; stopAnim();
     for (const k of ["review", "puzzles", "learn"]) { right.classList.toggle("mode-" + k, k === m); app.classList.toggle("mode-" + k, k === m); }
@@ -238,6 +240,7 @@
   function fenAt(moves, k) { const c = new Chess(); for (let i = 0; i < k; i++) c.move({ from: moves[i].uci.slice(0, 2), to: moves[i].uci.slice(2, 4), promotion: moves[i].uci[4] || "q" }); return c.fen(); }
   function openLessons() { LS.lesson = null; renderLessonList(); if (typeof size === "function") setTimeout(size, 0); flipped = false; drawBoard(new Chess().fen(), null, null, null, null); bars(sideBar("b", "Black"), sideBar("w", "White")); }
   function renderLessonList() {
+    document.querySelector(".app").classList.remove("ls-open");
     const el = document.getElementById("learnPanel"), done = lLoad();
     const card = l => { const d = done[l.id] || {}, n = Object.keys(d).length, total = 1 + l.branches.length;
       return `<div class="ls-card" data-id="${l.id}"><div class="ls-top"><span class="ls-side ${l.side}">${l.side === "w" ? "As White" : "As Black"}</span>${n ? `<span class="ls-done">${n}/${total} lines practiced</span>` : ""}</div>
@@ -249,6 +252,7 @@
   }
   function openLesson(l) { LS = { lesson: l, line: "main", k: 0, practice: false, wrong: 0 }; flipped = l.side === "b"; renderLesson(true); if (typeof size === "function") size(); if (window.PLATFORM && PLATFORM.isPhone) window.scrollTo({ top: 0 }); }
   function renderLesson(fresh) {
+    document.querySelector(".app").classList.add("ls-open");
     const l = LS.lesson, el = document.getElementById("learnPanel"), moves = lineMoves(l, LS.line), done = lLoad()[l.id] || {};
     const chips = [`<button data-line="main" class="${LS.line === "main" ? "on" : ""}">Main line${done.main ? " ✓" : ""}</button>`].concat(l.branches.map((b, i) => `<button data-line="${i}" class="${LS.line === String(i) ? "on" : ""}">${esc(b.name)}${done["b" + i] ? " ✓" : ""}</button>`)).join("");
     const strip = moves.map((m, i) => `${i % 2 === 0 ? `<span class="ls-num ${i >= LS.k && LS.practice ? "hidden" : ""}">${i / 2 + 1}.</span>` : ""}<span class="ls-mv ${i === LS.k - 1 ? "on" : ""} ${i >= LS.k && LS.practice ? "hidden" : ""}" data-k="${i + 1}">${esc(m.san)}</span>`).join(" ");

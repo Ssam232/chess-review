@@ -9,7 +9,7 @@
 
    Settings (environment variables):
      CHESS_USER      chess.com username                         (default Ssam232)
-     BACKFILL_DAYS   how far back to look for games              (default 30)
+     BACKFILL_DAYS   how far back to look for games              (default 120)
      DEPTH           engine depth per position                   (default 18)
      MAX_MINUTES     stop starting new games after this long     (default 45; the next run carries on)
      STOCKFISH       engine command: a binary, or a .js engine run with node (default "stockfish")
@@ -27,7 +27,7 @@ require(path.join(FRONT, "shared.js"));
 const { Analyzer, Shared } = globalThis;
 
 const USER = process.env.CHESS_USER || "Ssam232";
-const DAYS = +(process.env.BACKFILL_DAYS || 30);
+const DAYS = +(process.env.BACKFILL_DAYS || 120);
 const DEPTH = +(process.env.DEPTH || 18);
 const MAX_MS = +(process.env.MAX_MINUTES || 45) * 60e3;
 const ENGINES = Math.max(1, Math.min(4, +(process.env.ENGINES || os.cpus().length || 2)));

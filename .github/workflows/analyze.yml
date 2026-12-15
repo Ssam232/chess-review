@@ -15,7 +15,7 @@ on:
     inputs:
       days:
         description: "How many days back to look for games"
-        default: "30"
+        default: "120"
 
 permissions:
   contents: write
@@ -55,7 +55,7 @@ jobs:
       - name: Analyze
         env:
           CHESS_USER: Ssam232
-          BACKFILL_DAYS: ${{ inputs.days || '30' }}
+          BACKFILL_DAYS: ${{ inputs.days || '120' }}
           DEPTH: "18"
           MAX_MINUTES: "50"
         run: node tools/analyze_games.js

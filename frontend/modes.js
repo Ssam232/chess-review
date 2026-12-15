@@ -21,6 +21,7 @@
     if (m === "puzzles") openPuzzles();
     if (m === "learn") openLessons();
     try { localStorage.setItem("gr-mode", m); } catch (e) { }
+    if (window.onModeChange) window.onModeChange(m);
   }
   document.querySelectorAll(".modebar button, #tabbar button[data-mode]").forEach(b => b.onclick = () => setMode(b.dataset.mode));
 
@@ -322,7 +323,7 @@
   }, true);
 
   // restore last mode
-  setTimeout(() => { let m = "review"; try { m = localStorage.getItem("gr-mode") || "review"; } catch (e) { } if (m !== "review") setMode(m); }, 50);
+  // the app always opens on the home screen; nothing to restore here
   window.setMode = setMode;
   window.__pzCur = () => PZ.cur;
 })();

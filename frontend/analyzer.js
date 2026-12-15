@@ -365,19 +365,21 @@
 
 
   // why a (best) move works, in plain words: "It forks the knight and the rook…"
-  function whyBest(fen, ucis) {
+  function whyBest(fen, ucis) { return whyBestM(fen, ucis).text; }
+  // the same, with its marked phrases ("the knight" → that knight's square)
+  function whyBestM(fen, ucis) {
     try {
       MKS = [];
       const c = new Chess(fen), white = c.turn() === "w";
       const F = facts(fen, ucis[0], "middlegame");
-      if (F.mate) return "It's checkmate!";
+      if (F.mate) return { text: "It's checkmate!", marks: [] };
       const r = [];
       const gain = settledBalance(fen, ucis, white) - balance(fen, white);
-      if (gain >= 2) r.push(`wins ${amt(gain)}`);
-      else if (F.capture) r.push(`takes the ${F.capture.split(" on ")[0]}`);
+      if (gain >= 2) r.push(`wins ${mark(amt(gain), lineCaps(fen, ucis, white).won)}`);
+      else if (F.capture) r.push(`takes ${mark(`the ${F.capture.split(" on ")[0]}`, [sqOf(F.capture)])}`);
       r.push(...goodReasons(F));
-      return r.length ? unmark(`It ${r.slice(0, 2).join(", and ")}.`).text : "";
-    } catch (e) { return ""; }
+      return r.length ? unmark(`It ${r.slice(0, 2).join(", and ")}.`) : { text: "", marks: [] };
+    } catch (e) { return { text: "", marks: [] }; }
   }
 
   // re-run the coach on a saved review (so older reviews get the newest explanations)
@@ -521,5 +523,5 @@
   }
   function isWhiteToMove(fen) { return fen.split(" ")[1] === "w"; }
 
-  root.Analyzer = { parseGame, analyzeGame, buildReport, reexplain, whyBest, fmt, winPct };
+  root.Analyzer = { parseGame, analyzeGame, buildReport, reexplain, whyBest, whyBestM, fmt, winPct };
 })(typeof globalThis !== "undefined" ? globalThis : this);

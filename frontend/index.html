@@ -805,12 +805,44 @@ function setEvalBar(e){
 }
 // phrases the coach ties to the board ("two pawns") share a colour with those squares
 const MARKC=["#a874ff","#ff5ca8","#2f95ff"];
+// ---- the same highlights anywhere: find the pieces a piece of text names ("the bishop", "your queen",
+// "the d5 pawn", "c6 + d5") on the position it talks about. Only pieces that can be pinned down for sure get marked.
+const PN_T={king:"k",queen:"q",rook:"r",bishop:"b",knight:"n",pawn:"p"};
+function autoMarks(text,fen,last,hero){
+  let c;try{c=new Chess(fen)}catch(e){return []}
+  const out=[],lastTo=last?last.slice(2,4):null,lastP=lastTo?c.get(lastTo):null,other=s=>s==="w"?"b":"w";
+  const all=t=>{const r=[];for(const f of "abcdefgh")for(let k=1;k<=8;k++){const p=c.get(f+k);if(p&&p.type===t)r.push({sq:f+k,color:p.color})}return r};
+  // squares the piece that just moved now attacks: "the knight attacks your bishop" means that bishop
+  let hits=null;const hitSet=()=>{if(hits)return hits;hits=new Set();if(!lastP)return hits;
+    try{const f=fen.split(" ");f[1]=lastP.color;f[3]="-";const cc=new Chess(f.join(" "));cc.moves({square:lastTo,verbose:true}).forEach(x=>{if(x.captured)hits.add(x.to)})}catch(e){}return hits};
+  const one=(L,side)=>{if(side)L=L.filter(p=>p.color===side);else if(lastP){const own=L.filter(p=>p.color===lastP.color);if(own.length)L=own}
+    if(L.length>1){const h=L.filter(p=>hitSet().has(p.sq));if(h.length===1)L=h}return L.length===1?[L[0].sq]:[]};
+  const add=(a,b,sqs)=>{sqs=sqs.filter(s=>c.get(s));if(sqs.length)out.push({a,b,sqs})};
+  let m;
+  const R1=/\b(the|your|their|its|his|her|my|this|that|the same)\s+(king|queen|rook|bishop|knight|pawn)(?!['’]s)\b(?:\s+on\s+([a-h][1-8]))?/gi;
+  while((m=R1.exec(text))){const det=m[1].toLowerCase(),t=PN_T[m[2].toLowerCase()],side=/^(your|my)$/.test(det)?hero:det==="their"&&hero?other(hero):null;
+    let sqs=m[3]?[m[3]]:lastP&&lastP.type===t&&(!side||side===lastP.color)?[lastTo]:t==="p"?[]:one(all(t),side);
+    add(m.index,m.index+m[0].length,sqs)}
+  const R2=/\bthe\s+([a-h][1-8])[- ]pawn\b/gi;
+  while((m=R2.exec(text)))add(m.index,m.index+m[0].length,[m[1].toLowerCase()]);
+  const R3=/\bthe\s+([a-h])-pawn\b/gi;
+  while((m=R3.exec(text))){const f=m[1].toLowerCase();add(m.index,m.index+m[0].length,one(all("p").filter(p=>p.sq[0]===f),hero))}
+  const R4=/\b[a-h][1-8](?:\s*(?:\+|&|and)\s*[a-h][1-8])+\b/g;
+  while((m=R4.exec(text)))add(m.index,m.index+m[0].length,m[0].match(/[a-h][1-8]/g));
+  return out;
+}
+// structured marks first, then anything autoMarks can add that doesn't overlap them; three at most
+function mergeMarks(a,b){const L=(a||[]).slice();for(const k of (b||[]))if(L.length<3&&!L.some(x=>k.a<x.b&&x.a<k.b))L.push(k);return L.sort((x,y)=>x.a-y.a)}
+const myColor=()=>isHero(H.White)&&!isHero(H.Black)?"w":isHero(H.Black)&&!isHero(H.White)?"b":null;
+function moveMarks(i){const m=D.moves[i];if(!m||!m.why)return [];if(m._mk&&m._mk.why===m.why)return m._mk.L;
+  const L=mergeMarks(m.marks,autoMarks(m.why,D.fens[i+1],m.uci,myColor()));m._mk={why:m.why,L};return L}
 function markList(m){return (m&&m.marks||[]).filter(k=>k&&k.sqs&&k.sqs.length&&k.b>k.a).sort((a,b)=>a.a-b.a).filter((k,j,a)=>!j||k.a>=a[j-1].b).slice(0,3)}
 function markedWhy(m){const L=markList(m);if(!L.length)return esc(m.why);let s="",at=0;
   L.forEach((k,j)=>{s+=esc(m.why.slice(at,k.a))+`<span class="hlm" style="--mc:${MARKC[j]}" data-k="${j}">${esc(m.why.slice(k.a,k.b))}</span>`;at=k.b});return s+esc(m.why.slice(at))}
-function drawMarks(m){const ly=document.getElementById("lyHl");if(!ly)return;let s="";
+function drawMarks(m){const hl=document.getElementById("lyHl");if(!hl)return;let ly=document.getElementById("lyMk");
+  if(!ly){ly=document.createElementNS("http://www.w3.org/2000/svg","g");ly.id="lyMk";hl.parentNode.insertBefore(ly,hl)}let s="";
   markList(m).forEach((k,j)=>k.sqs.forEach(sq=>{const [x,y]=sqXY(sq);s+=`<rect class="mksq" x="${x+1.5}" y="${y+1.5}" width="42" height="42" rx="3" fill="${MARKC[j]}" fill-opacity=".38" stroke="${MARKC[j]}" stroke-width="3"/>`}));
-  ly.insertAdjacentHTML("beforeend",s)}
+  ly.innerHTML=s}
 function describe(i){ // i = index of move just played (0-based)
   const m=D.moves[i], num=Math.floor(i/2)+1, dot=i%2===0?".":"...";
   const n=CLS[m.cls].name, art=/^[AEIOU]/.test(n)?"an":"a";
@@ -835,7 +867,7 @@ function describe(i){ // i = index of move just played (0-based)
   }
   const after=D.evals[i+1];
   const chip=`<span class="evalchip ${after.w>=50?"wchip":""}">${esc(after.txt)}</span>`;
-  const why=m.why?`<div class="why">${markedWhy(m)}</div>`:"";
+  const why=m.why?`<div class="why">${markedWhy({why:m.why,marks:moveMarks(i)})}</div>`:"";
   return hz(`<div style="display:flex;gap:8px;align-items:center">${iconSVG(m.cls,22)}<div style="flex:1">${chip}${head}${txt}</div></div>${why}${extra}`).replace(new RegExp(`<span class="mvref" data-p="${i+1}" role="link" tabindex="0">`,"g"),"<span>");
 }
 function tcLabel(){const m=(H.TimeControl||"").match(/^(\d+)(?:\+(\d+))?/);if(!m)return"";const b=+m[1],inc=+(m[2]||0);const mins=b/60;const kind=(b+40*inc)<180?"Bullet":(b+40*inc)<600?"Blitz":(b+40*inc)<3600?"Rapid":"Classical";return `${mins>=1?Math.round(mins*10)/10+" min":b+" sec"}${inc?" + "+inc:""} ${kind}`}
@@ -851,7 +883,7 @@ function render(){
     else if(ply!==prevPly){anim={moves:[]}}
   }
   window._noanim=false;
-  drawBoard(fen,last,badge,best,anim); prevPly=ply; if(ply>0)drawMarks(D.moves[ply-1]);
+  drawBoard(fen,last,badge,best,anim); prevPly=ply; if(ply>0)drawMarks({marks:moveMarks(ply-1)});
   // when showing best arrow for the previous move, draw on the position BEFORE? chess.com draws it on current position from prior; keep on current board
   const top=flipped?"w":"b",bot=flipped?"b":"w";
   document.getElementById("ptop").innerHTML=playerHTML(top,fen);
@@ -1137,6 +1169,8 @@ document.getElementById("prev").onclick=()=>go(ply-1);
 document.getElementById("next").onclick=()=>go(ply+1);
 document.getElementById("last").onclick=()=>go(N);
 document.getElementById("play").onclick=togglePlay;
+// the review's nav icons, reused by lessons so every control looks the same
+const ICON=n=>{const b=document.getElementById(n);return b?b.innerHTML:""};
 const ICON_PLAY=`<svg class="nvi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M10 8.2l6 3.8-6 3.8z" fill="currentColor"/></svg>`,ICON_PAUSE=`<svg class="nvi" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="2"/><path d="M9.6 8.4v7.2M14.4 8.4v7.2" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>`;
 function syncPlay(){const b=document.getElementById("play"),ic=b.firstElementChild,want=autoplay?"pause":"play";
   if(ic.dataset.icon!==want){ic.dataset.icon=want;ic.innerHTML=autoplay?ICON_PAUSE:ICON_PLAY;ic.classList.remove("fx-swap");void ic.offsetWidth;ic.classList.add("fx-swap")}b.setAttribute("aria-label",autoplay?"Pause":"Autoplay");b.title=autoplay?"Pause (space)":"Autoplay (space)"}

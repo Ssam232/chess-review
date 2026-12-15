@@ -185,10 +185,11 @@
     if (ok) {
       PZ.done = true; const first = PZ.tries === 0 && !PZ.failed && PZ.hints === 0; record(p, first); PZ.streak = first ? PZ.streak + 1 : 0;
       overlay(badge(uci.slice(2, 4), "best")); snd("good");
-      const why = p.explain || Analyzer.whyBest(fen, p.line || [p.best]) || "";
-      fb(`${FX.CHECK}<b class="ok">${first ? "Correct!" : "Got it!"}</b> ${esc(note)} ${esc(why)}${(p.lineSan && p.lineSan.length > 1) ? `<div class="pz-line">Line: ${lineWords(p.lineSan, 3)} <button class="ghostbtn" id="pzPlay">Play it out</button></div>` : ""}`, "good");
-      const pl = document.getElementById("pzPlay"); if (pl) pl.onclick = () => playMoves(fen, p.line || [p.best]);
+      const W = pzWhy(p, fen, uci);
+      fb(`${FX.CHECK}<b class="ok">${first ? "Correct!" : "Got it!"}</b> ${esc(note)} ${markedWhy(W)}${(p.lineSan && p.lineSan.length > 1) ? `<div class="pz-line">Line: ${lineWords(p.lineSan, 3)} <button class="ghostbtn" id="pzPlay">Play it out</button></div>` : ""}`, "good");
+      const pl = document.getElementById("pzPlay"); if (pl) pl.onclick = () => playMoves(fen, p.line || [p.best], () => drawMarks(W));
       document.getElementById("pzNext").hidden = false; document.getElementById("pzSkip").hidden = true; document.getElementById("pzHint").hidden = true; document.getElementById("pzSol").hidden = true;
+      drawMarks(W);
       updStats();
     } else {
       PZ.tries++; if (PZ.tries === 1 && !PZ.failed) { record(p, false); PZ.failed = true; PZ.streak = 0; }
@@ -214,6 +215,12 @@
       if (c2.insufficient_material()) { fail(`Oops, the ${p.id === "mate-rook" ? "rook" : "queen"} got taken. Keep it out of the king's reach, or protect it with your king.`); return; }
       fb(`<span class="pz-turn"><i class="${p.side}"></i>Your move</span>`); waitInput(c2.fen(), onPuzzleMove); }, 350);
   }
+  // why the answer works, with the pieces it names marked on the board
+  function pzWhy(p, fen, played) {
+    if (p.explain) return { why: p.explain, marks: autoMarks(p.explain, fen, played || p.best, p.side).slice(0, 3) };
+    const r = Analyzer.whyBestM(fen, p.line || [p.best]);
+    return { why: r.text || "", marks: r.marks || [] };
+  }
   function hint() {
     const p = PZ.cur; if (!p || PZ.done) return; PZ.hints++;
     let best = p.best;
@@ -227,9 +234,10 @@
     const p = PZ.cur; if (!p) return; if (!PZ.failed && !PZ.done) { record(p, false); PZ.failed = true; PZ.streak = 0; }
     INPUT = null; PZ.done = true; updStats();
     if (p.kind === "mate") { fb(`<b>How to do it:</b> ${esc(p.explain)}`, ""); }
-    else { const why = p.explain || Analyzer.whyBest(p.fen, p.line || [p.best]) || "";
-      fb(`<b>Solution:</b> ${p.lineSan && p.lineSan.length ? lineWords(p.lineSan, 3) : esc(p.best)}. ${esc(why)} <span class="pz-sub">This one will come back soon.</span>`, "");
-      playMoves(p.fen, (p.line || [p.best]).slice(0, 5)); }
+    else { const W = pzWhy(p, p.fen, null);
+      drawMarks(W);
+      fb(`<b>Solution:</b> ${p.lineSan && p.lineSan.length ? lineWords(p.lineSan, 3) : esc(p.best)}. ${markedWhy(W)} <span class="pz-sub">This one will come back soon.</span>`, "");
+      playMoves(p.fen, (p.line || [p.best]).slice(0, 5), () => drawMarks(W)); }
     document.getElementById("pzNext").hidden = false; document.getElementById("pzSkip").hidden = true; document.getElementById("pzHint").hidden = true; document.getElementById("pzSol").hidden = true;
   }
 
@@ -257,14 +265,16 @@
     const chips = [`<button data-line="main" class="${LS.line === "main" ? "on" : ""}">Main line${done.main ? " ✓" : ""}</button>`].concat(l.branches.map((b, i) => `<button data-line="${i}" class="${LS.line === String(i) ? "on" : ""}">${esc(b.name)}${done["b" + i] ? " ✓" : ""}</button>`)).join("");
     const strip = moves.map((m, i) => `${i % 2 === 0 ? `<span class="ls-num ${i >= LS.k && LS.practice ? "hidden" : ""}">${i / 2 + 1}.</span>` : ""}<span class="ls-mv ${i === LS.k - 1 ? "on" : ""} ${i >= LS.k && LS.practice ? "hidden" : ""}" data-k="${i + 1}">${esc(m.san)}</span>`).join(" ");
     const cur = LS.k > 0 ? moves[LS.k - 1] : null;
+    const noteTxt = cur ? (cur.note || (LS.k % 2 === (l.side === "w" ? 0 : 1) ? "Your opponent's move." : "")) : "";
+    LS.marks = cur && !LS.practice && window.autoMarks ? autoMarks(noteTxt, fenAt(moves, LS.k), cur.uci, l.side).slice(0, 3) : [];
     const youSide = l.side, nextIsYou = LS.k < moves.length && ((LS.k % 2 === 0) === (youSide === "w"));
     el.innerHTML = `<button class="ls-back" id="lsBack">← All openings</button>
       <div class="ls-name big">${esc(l.title)} <span class="ls-side ${l.side}">${l.side === "w" ? "As White" : "As Black"}</span></div>
       ${fresh || LS.k === 0 ? `<p class="ls-idea">${hz(esc(l.idea))}</p>` : ""}
       <div class="ls-chips">${chips}</div>
-      <div class="ls-note ${LS.practice ? "practice" : ""}" id="lsNote">${LS.practice ? practiceText(moves, nextIsYou) : cur ? `<b>${hz(`${Math.ceil(LS.k / 2)}${LS.k % 2 ? "." : "..."} ${esc(cur.san)}`)}</b> ${hz(esc(cur.note || (LS.k % 2 === (youSide === "w" ? 0 : 1) ? "Your opponent's move." : "")))}` : "Press ▶ to step through the line, or Practice to play it yourself."}</div>
+      <div class="ls-note ${LS.practice ? "practice" : ""}" id="lsNote">${LS.practice ? practiceText(moves, nextIsYou) : cur ? `<b>${hz(`${Math.ceil(LS.k / 2)}${LS.k % 2 ? "." : "..."} ${esc(cur.san)}`)}</b> ${hz(markedWhy({ why: noteTxt, marks: LS.marks }))}` : "Press ▶ to step through the line, or Practice to play it yourself."}</div>
       <div class="ls-strip">${strip}</div>
-      <div class="ls-ctrl">${LS.practice ? `<button id="lsStop">Stop practice</button><button id="lsHint">Hint</button>` : `<button id="lsStart" title="Start">⏮</button><button id="lsPrev" title="Back (←)">◀</button><button id="lsNextM" title="Next (→)">▶</button><button class="green" id="lsPractice">Practice this line</button>`}</div>
+      <div class="ls-ctrl">${LS.practice ? `<button id="lsStop">Stop practice</button><button id="lsHint">Hint</button>` : `<button id="lsStart" title="Start" aria-label="Start">${ICON("first")}</button><button id="lsPrev" title="Back (←)" aria-label="Back">${ICON("prev")}</button><button id="lsNextM" title="Next (→)" aria-label="Next">${ICON("next")}</button><button class="green" id="lsPractice">Practice this line</button>`}</div>
       <div class="ls-box"><div class="ls-sub">The plan after the opening</div><ul>${l.plans.map(p => `<li>${hz(esc(p))}</li>`).join("")}</ul></div>
       <div class="ls-box warn"><div class="ls-sub">Watch out</div><p>${hz(esc(l.trap))}</p></div>`;
     const $ = id => document.getElementById(id);
@@ -281,6 +291,7 @@
     const l = LS.lesson, moves = lineMoves(l, LS.line), fen = fenAt(moves, LS.k), last = LS.k > 0 ? moves[LS.k - 1].uci : null;
     const next = !LS.practice && LS.k < moves.length ? moves[LS.k].uci : null;
     drawBoard(fen, last, null, null, anim || null);
+    if (LS.marks && LS.marks.length && !LS.practice) drawMarks({ marks: LS.marks });
     if (next) overlay(`<g class="ov arrowg">${arrow(next.slice(0, 2), next.slice(2, 4), "#6ea0d8", .55)}</g>`);
     bars(sideBar(l.side === "w" ? "b" : "w", "Opponent"), sideBar(l.side, "You"));
   }

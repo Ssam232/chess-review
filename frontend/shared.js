@@ -10,6 +10,13 @@
   }
   const pov = (sc, whiteToMove) => "mate" in sc ? { mate: whiteToMove ? sc.mate : -sc.mate } : { cp: whiteToMove ? sc.cp : -sc.cp };
   const parseEvalTxt = t => { if (/^-?M\d+/.test(t)) { const n = +t.replace(/[^\d]/g, ""); return { mate: t.startsWith("-") ? -n : n }; } const v = parseFloat(t); return { cp: isNaN(v) ? 0 : Math.round(v * 100) }; };
+  // chess.com's buckets: estimated game length = base + 40 × increment
+  function timeClass(tc) {
+    tc = String(tc || "").trim(); if (!tc || tc === "-" || tc === "?") return "";
+    if (tc.includes("/")) return "daily";
+    const [b, i] = tc.split("+").map(Number); if (isNaN(b)) return "";
+    const est = b + 40 * (i || 0); return est < 180 ? "bullet" : est < 600 ? "blitz" : "rapid";
+  }
   const heroTest = hero => n => !!n && !!hero && n.toLowerCase() === hero.toLowerCase();
 
   // the compact record used by Progress and the game log
@@ -22,7 +29,7 @@
     const res = h.Result === "1-0" ? "w" : h.Result === "0-1" ? "b" : h.Result === "1/2-1/2" ? "d" : null;
     return {
       white: h.White || "", black: h.Black || "", whiteElo: h.WhiteElo || "", blackElo: h.BlackElo || "", result: h.Result || "*", termination: h.Termination || "",
-      date: h.Date || "", timeControl: h.TimeControl || "", link: /^https:\/\//.test(h.Link || "") ? h.Link.replace(/(\?|action=).*$/, "") : "", coachV: COACHV,
+      date: h.Date || "", timeControl: h.TimeControl || "", timeClass: timeClass(h.TimeControl), link: /^https:\/\//.test(h.Link || "") ? h.Link.replace(/(\?|action=).*$/, "") : "", coachV: COACHV,
       hero: hc ? hero : "", heroColor: hc, heroResult: hc && res ? (res === "d" ? "draw" : res === hc ? "win" : "loss") : "",
       eco: op ? op.opening.eco : "", opening: op ? op.opening.name : "", leftTheoryPly: d.theory ? d.theory.ply + 1 : null,
       plies: d.moves.length, accuracy: d.accuracy, phases: d.phases, phaseStart: d.phase_start, counts: d.counts, keyMoments: km,
@@ -61,5 +68,5 @@
     return out;
   }
 
-  root.Shared = { COACHV, gameId, summarize, gamePuzzles, pov, parseEvalTxt };
+  root.Shared = { COACHV, gameId, summarize, timeClass, gamePuzzles, pov, parseEvalTxt };
 })(typeof globalThis !== "undefined" ? globalThis : this);

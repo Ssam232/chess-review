@@ -168,6 +168,10 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#fa412d;color:#fff;padding:10px 16px;border-radius:6px;z-index:60;font-weight:600;animation:rise .2s}
 .mcard.pg{width:min(760px,100%)}
 .pg-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:10px}
+.pg-tcs{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 12px}
+.pg-tc{background:#3c3a37;color:#cfcfcd;border:0;border-radius:999px;padding:7px 13px;font-size:13px;font-weight:700;cursor:pointer;display:inline-flex;gap:6px;align-items:center;transition:background .15s,color .15s,transform .12s}
+.pg-tc span{font-weight:600;color:#9b9a98;font-variant-numeric:tabular-nums}.pg-tc:hover{background:#4a4844}.pg-tc:active{transform:scale(.96)}
+.pg-tc.on{background:#81b64c;color:#fff}.pg-tc.on span{color:#e6f2da}
 .pg-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 @media (max-width:600px){.pg-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .pg-card{background:#2f2e2b;border-radius:8px;padding:10px 12px;animation:rise .35s ease-out both}
@@ -327,6 +331,22 @@ html.layout-phone .mrow2 label{flex:1 1 140px}
 html.layout-phone .pz-card,html.layout-phone .ls-note{border-radius:12px}
 html.layout-phone .pz-btns button{flex:1;min-height:46px}
 html.layout-phone .ls-ctrl button{min-height:46px;flex:1}
+/* phone lessons: board, the coach's note and the controls on one screen; the reading underneath */
+html.layout-phone .app.mode-learn #ptop,html.layout-phone .app.mode-learn #pbot{display:none}
+html.layout-phone #learnPanel:not([hidden]):has(#lsBack){display:flex;flex-direction:column}
+html.layout-phone #learnPanel .ls-back{order:0;align-self:flex-start;font-size:12.5px;padding:0;min-height:0}
+html.layout-phone #learnPanel .ls-ctrl button{min-height:42px;padding:6px 8px}
+html.layout-phone #learnPanel .ls-chips button{padding:5px 10px}
+html.layout-phone #learnPanel .ls-name.big{order:1;font-size:17px;margin:2px 0 6px}
+html.layout-phone #learnPanel .ls-chips{order:2;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-bottom:8px}
+html.layout-phone #learnPanel .ls-chips button{flex:none}
+html.layout-phone #learnPanel .ls-note{order:3}
+html.layout-phone #learnPanel .ls-ctrl{order:4;position:sticky;bottom:calc(var(--tabh) + var(--safe));z-index:6;background:#262522;margin:0 -12px;padding:8px 12px;flex-wrap:nowrap}
+html.layout-phone #learnPanel .ls-strip{order:5}
+html.layout-phone #learnPanel .ls-idea{order:6}
+html.layout-phone #learnPanel .ls-box{order:7}
+/* Streamlit puts its own "Manage app" button over the bottom-right corner: keep the tabs above it */
+html.layout-phone.in-streamlit{--safe:calc(env(safe-area-inset-bottom,0px) + 44px)}
 html.layout-phone .pg-head{position:sticky;top:-10px;background:#262522;z-index:2;padding:4px 0}
 html.layout-phone .toast{bottom:calc(var(--tabh) + var(--navh) + var(--safe) + 12px);max-width:90vw;text-align:center}
 /* --- phone (landscape): board left, panel right --- */
@@ -1083,8 +1103,8 @@ function size(){
     const h=id=>{const e=typeof id==="string"?document.querySelector(id):id;return e&&e.offsetParent!==null?e.getBoundingClientRect().height:0};
     const mode=window.currentMode?currentMode():"review",cs=getComputedStyle(document.documentElement);
     const tab=parseFloat(cs.getPropertyValue("--tabh"))||58,nav=mode==="review"?(parseFloat(cs.getPropertyValue("--navh"))||54):0;
-    let safe=0;try{const pr=document.createElement("div");pr.style.cssText="position:fixed;height:env(safe-area-inset-bottom,0px)";document.body.appendChild(pr);safe=pr.getBoundingClientRect().height;pr.remove()}catch(e){}
-    const below=mode==="review"?h("#mstrip")+128:mode==="puzzles"?210:190; // coach or the start of the puzzle/lesson card
+    let safe=0;try{const pr=document.createElement("div");pr.style.cssText="position:fixed;visibility:hidden;height:var(--safe,env(safe-area-inset-bottom,0px))";document.body.appendChild(pr);safe=pr.getBoundingClientRect().height;pr.remove()}catch(e){}
+    const below=mode==="review"?h("#mstrip")+128:mode==="puzzles"?210:document.getElementById("lsBack")?252:190; // coach or the start of the puzzle/lesson card
     const chrome=h("#mtop")+h("#ptop")+h("#pbot")+7+below+nav+tab+safe+4;
     s=Math.floor(Math.min(W,Math.max(240,Hh-chrome)));eb.style.height="";eb.style.marginTop="";
     document.documentElement.style.setProperty("--coachh","128px");}
@@ -1406,7 +1426,7 @@ function progressStats(games){
 function ruleSummary(S){
   if(!S.n) return [`None of your reviewed games list "${HERO}" as a player yet. Set your username in New game, or review a game you played.`];
   const P=[];
-  P.push(`You've reviewed ${S.n} game${S.n>1?"s":""}: ${S.w} win${S.w===1?"":"s"}, ${S.l} loss${S.l===1?"":"es"}${S.d?`, ${S.d} draw${S.d>1?"s":""}`:""}. Your average accuracy is ${avg(S.acc).toFixed(1)}%.`);
+  P.push(`You've reviewed ${S.n} ${PG_TC==="all"?"":PG_TC+" "}game${S.n>1?"s":""}: ${S.w} win${S.w===1?"":"s"}, ${S.l} loss${S.l===1?"":"es"}${S.d?`, ${S.d} draw${S.d>1?"s":""}`:""}. Your average accuracy is ${avg(S.acc).toFixed(1)}%.`);
   if(S.acc.length>=4){const h=Math.floor(S.acc.length/2),a=avg(S.acc.slice(0,h)),b=avg(S.acc.slice(h)),d=b-a;
     P.push(Math.abs(d)<2?`Your accuracy has stayed about the same (${a.toFixed(0)}% earlier, ${b.toFixed(0)}% lately).`:d>0?`You're getting more accurate: from ${a.toFixed(0)}% in your earlier games to ${b.toFixed(0)}% lately. Nice work.`:`Your accuracy has dipped a bit, from ${a.toFixed(0)}% earlier to ${b.toFixed(0)}% lately. Slowing down on critical moves helps.`);}
   else P.push("Review a few more games and I'll start showing how your play is trending.");
@@ -1415,7 +1435,10 @@ function ruleSummary(S){
   const th=Object.entries(S.themes).sort((a,b)=>b[1].length-a[1].length)[0];
   if(th){const t=THEMES.find(x=>x.k===th[0]);P.push(`The thing costing you most: ${t.label.toLowerCase()} (${th[1].length} time${th[1].length>1?"s":""}). Tip: ${t.tip}`);}
   const bl=avg(S.per.blunder); if(bl!=null)P.push(bl<0.5?"Blunders are rare in your games. Keep it up.":`You average ${bl.toFixed(1)} blunder${bl>=1.5?"s":""} per game. Cutting even one per game makes a big difference at this level.`);
-  if(S.elo.length>=2&&S.elo[S.elo.length-1]!==S.elo[0])P.push(`Rating across these games: ${S.elo[0]} → ${S.elo[S.elo.length-1]}.`);
+  if(PG_TC==="all"&&PG_ALL){ // ratings are separate per time control, so never chain them together
+    const parts=TCS.slice(1).map(([k,l])=>{const e=PG_ALL.filter(g=>tcOf(g)===k).map(g=>+(g.heroColor==="w"?g.whiteElo:g.blackElo)).filter(Boolean);return e.length>=2&&e[0]!==e[e.length-1]?`${l.toLowerCase()} ${e[0]} → ${e[e.length-1]}`:null}).filter(Boolean);
+    if(parts.length)P.push(`Your ratings: ${parts.join(", ")}.`);
+  } else if(S.elo.length>=2&&S.elo[S.elo.length-1]!==S.elo[0])P.push(`Rating across these games: ${S.elo[0]} → ${S.elo[S.elo.length-1]}.`);
   return P;
 }
 function accChart(games){
@@ -1430,21 +1453,29 @@ function accChart(games){
   pts.forEach((p,k)=>{const r=p.g.heroResult;s+=`<circle cx="${x(k)}" cy="${y(p.v)}" r="5" fill="${r==="win"?"#81b64c":r==="loss"?"#fa412d":"#bdbcba"}" stroke="#262522" stroke-width="2" data-open="${esc(gameKeyOf(p.g))}" style="cursor:pointer"><title>${esc(p.g.date)} vs ${esc(p.g.heroColor==="w"?p.g.black:p.g.white)}: ${p.v}%</title></circle>`});
   return s+`</svg><div class="pg-legend"><span><i style="background:#81b64c"></i>Your accuracy</span><span><i style="background:#6f6d6a"></i>Opponent</span><span>Dots: <b style="color:#81b64c">win</b> · <b style="color:#fa412d">loss</b> · draw</span></div>`;
 }
-let PG_GAMES=[];
+let PG_GAMES=[],PG_ALL=null,PG_TC="all";
+const TCS=[["all","All"],["bullet","Bullet"],["blitz","Blitz"],["rapid","Rapid"],["daily","Daily"]];
+const tcOf=g=>g.timeClass||Shared.timeClass(g.timeControl);
+try{PG_TC=localStorage.getItem("gr-pgtc")||"all"}catch(e){}
 const gameKeyOf=g=>g._local||(g._server?"srv:"+g._server:"pgn:"+PG_GAMES.indexOf(g));
 function openGameFromProgress(key){
   if(key.startsWith("srv:")){const g=serverGames().find(x=>x.file===key.slice(4));return g?openServerGame(g):false}
   if(key.startsWith("pgn:")){const g=PG_GAMES[+key.slice(4)];if(g&&g.pgn){closeModal("progModal");openImport(g.pgn,18)}return}
   const x=libEntries().find(e=>e.id===key);if(x){closeModal("progModal");loadGame(x.D)}
 }
-async function openProgress(){
+async function openProgress(tcSel){
   const m=document.getElementById("progModal"),body=document.getElementById("progBody");m.hidden=false;
-  body.innerHTML=`<div role="status" aria-label="Loading your games"><div class="sk-cards">${'<i class="fx-skel"></i>'.repeat(4)}</div><div class="sk-lines">${'<i class="fx-skel"></i>'.repeat(4)}</div></div>`;
-  const games=await collectGames(); PG_GAMES=games; const S=progressStats(games);
+  if(!tcSel||!PG_ALL){body.innerHTML=`<div role="status" aria-label="Loading your games"><div class="sk-cards">${'<i class="fx-skel"></i>'.repeat(4)}</div><div class="sk-lines">${'<i class="fx-skel"></i>'.repeat(4)}</div></div>`;PG_ALL=await collectGames()}
+  if(tcSel){PG_TC=tcSel;try{localStorage.setItem("gr-pgtc",tcSel)}catch(e){}}
+  const n={};PG_ALL.forEach(g=>{const c=tcOf(g);if(c)n[c]=(n[c]||0)+1});
+  if(PG_TC!=="all"&&!n[PG_TC])PG_TC="all";
+  const games=PG_TC==="all"?PG_ALL:PG_ALL.filter(g=>tcOf(g)===PG_TC); PG_GAMES=games; const S=progressStats(games);
+  const tcLabel=PG_TC==="all"?"":TCS.find(x=>x[0]===PG_TC)[1].toLowerCase();
   document.getElementById("progTitle").textContent=`${HERO}'s progress`;
   const card=(k,v,sub)=>`<div class="pg-card"><div class="pg-k">${k}</div><div class="pg-v">${v}</div>${sub?`<div class="pg-s">${sub}</div>`:""}</div>`;
   const lastN=S.acc.slice(-5);
-  let h=`<div class="pg-cards">${card("Games",S.n,`${S.w}W · ${S.l}L${S.d?` · ${S.d}D`:""}`)}${card("Avg accuracy",S.acc.length?avg(S.acc).toFixed(1)+"%":"–",lastN.length>1?`last ${lastN.length}: ${avg(lastN).toFixed(1)}%`:"")}${card("Blunders / game",S.per.blunder.length?avg(S.per.blunder).toFixed(1):"–",S.per.mistake.length?`mistakes: ${avg(S.per.mistake).toFixed(1)}`:"")}${card("Rating",S.elo.length?S.elo[S.elo.length-1]:"–",S.elo.length>1?`started at ${S.elo[0]}`:"")}</div>`;
+  let h=`<div class="pg-tcs" role="tablist" aria-label="Time control">${TCS.filter(([k])=>k==="all"||n[k]).map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===PG_TC}" class="pg-tc${k===PG_TC?" on":""}" data-tc="${k}">${l}<span>${k==="all"?PG_ALL.length:n[k]}</span></button>`).join("")}</div>`;
+  h+=`<div class="pg-cards">${card(tcLabel?tcLabel[0].toUpperCase()+tcLabel.slice(1)+" games":"Games",S.n,`${S.w}W · ${S.l}L${S.d?` · ${S.d}D`:""}`)}${card("Avg accuracy",S.acc.length?avg(S.acc).toFixed(1)+"%":"–",lastN.length>1?`last ${lastN.length}: ${avg(lastN).toFixed(1)}%`:"")}${card("Blunders / game",S.per.blunder.length?avg(S.per.blunder).toFixed(1):"–",S.per.mistake.length?`mistakes: ${avg(S.per.mistake).toFixed(1)}`:"")}${card("Rating",S.elo.length?S.elo[S.elo.length-1]:"–",S.elo.length>1?`started at ${S.elo[0]}`:"")}</div>`;
   try{const ps=window.puzzleStats?puzzleStats():null;let ld={};try{ld=JSON.parse(localStorage.getItem("gr-lessons")||"{}")}catch(e){}
     const lessons=Object.keys(ld).length,lines=Object.values(ld).reduce((n,v)=>n+Object.keys(v).length,0);
     if(ps)h+=`<div class="pg-cards" style="margin-top:8px">${card("Puzzles tried",ps.attempted,`${ps.total} in your deck`)}${card("Solved first try",ps.attempted?Math.round(ps.firstTry/ps.attempted*100)+"%":"–",ps.due?`${ps.due} due now`:"all caught up")}${card("Openings practiced",lessons,`${lines} line${lines===1?"":"s"}`)}${card("Next step",ps.due?"Puzzles":"Review","" )}</div>`;}catch(e){}
@@ -1462,9 +1493,9 @@ async function openProgress(){
      return `<div class="libitem" data-open="${esc(gameKeyOf(g))}"><div class="li-main"><b>${s===null?esc(opp):"vs "+esc(opp)}</b> <span class="li-res ${g.heroResult}">${g.heroResult||esc(g.result)}</span><div class="li-sub">${[esc(g.date),s===null?"":(s===0?"White":"Black"),esc(g.opening||""),Math.ceil((g.plies||0)/2)+" moves"].filter(Boolean).join(" · ")}</div></div><div class="li-acc">${s!==null&&g.accuracy?`<span class="accbox ${s===0?"w":"b"}">${g.accuracy[s]??"–"}</span>`:""}</div></div>`}).join("")}</div></div>`;
   h+=`<p class="pg-s" style="margin-top:14px">${LOGDB?"Games are saved to your game log, so they're here on any device you open this page on.":"Showing reviews saved in this browser."}</p>`;
   body.innerHTML=hz(h);
-  body.onclick=e=>{const t=e.target.closest("[data-open]");if(!t)return;const ply0=t.dataset.ply;Promise.resolve(openGameFromProgress(t.dataset.open)).then(ok=>{if(ok!==false&&ply0){tab("M");go(+ply0)}})};
+  body.onclick=e=>{const c=e.target.closest("[data-tc]");if(c){if(c.dataset.tc!==PG_TC)openProgress(c.dataset.tc);return}const t=e.target.closest("[data-open]");if(!t)return;const ply0=t.dataset.ply;Promise.resolve(openGameFromProgress(t.dataset.open)).then(ok=>{if(ok!==false&&ply0){tab("M");go(+ply0)}})};
   const btn=document.getElementById("pgAI");
-  let cached=null;try{cached=JSON.parse(localStorage.getItem("gr-report")||"null")}catch(e){}
+  let cached=null;try{cached=JSON.parse(localStorage.getItem("gr-report-"+PG_TC)||"null")}catch(e){}
   const out=document.getElementById("pgAIout");
   const showReport=txt=>{out.hidden=false;out.innerHTML=txt.split(/\n{1,}/).map(x=>x.trim()).filter(Boolean).map(x=>{const li=x.startsWith("- ");return `<${li?"li":"p"}>${hz(esc(x.replace(/^- /,"").replace(/\*\*/g,"")))}</${li?"li":"p"}>`}).join("")};
   if(cached&&cached.n===S.n){showReport(cached.text);document.getElementById("pgAIstatus").textContent=`Report from ${new Date(cached.at).toLocaleDateString()}.`;btn.textContent="Rewrite report"}
@@ -1475,10 +1506,11 @@ async function aiReport(games,S,show,btn){
   const st=document.getElementById("pgAIstatus");
   try{ if(!SAMPLER&&window.claude&&claude.use) SAMPLER=await claude.use("sample"); }catch(e){}
   if(!SAMPLER){st.textContent="Writing reports isn't available in this view. The summary above is still up to date.";btn.disabled=true;return}
-  const mine=games.filter(g=>heroSide(g)!==null).slice(-25).map(g=>{const s=heroSide(g);return {date:g.date,color:g.heroColor==="w"?"White":"Black",opponent:s===0?g.black:g.white,opponentElo:s===0?g.blackElo:g.whiteElo,myElo:s===0?g.whiteElo:g.blackElo,
+  const mine=games.filter(g=>heroSide(g)!==null).slice(-25).map(g=>{const s=heroSide(g);return {date:g.date,timeControl:tcOf(g)||"unknown",color:g.heroColor==="w"?"White":"Black",opponent:s===0?g.black:g.white,opponentElo:s===0?g.blackElo:g.whiteElo,myElo:s===0?g.whiteElo:g.blackElo,
     result:g.heroResult,how:g.termination,opening:g.opening,myAccuracy:g.accuracy[s],oppAccuracy:g.accuracy[1-s],myPhaseAccuracy:Object.fromEntries(Object.entries(g.phases||{}).map(([k,v])=>[k,v[s]])),
     myCounts:Object.fromEntries(Object.entries(g.counts||{}).map(([k,v])=>[k,v[s]])),myKeyMoments:(g.keyMoments||[]).filter(k=>k.side===g.heroColor).map(k=>({move:k.move,type:k.cls,coach:k.why}))}});
-  const prompt=`You are a friendly chess coach writing a progress report for a club player (username ${HERO}, rated around ${S.elo.length?S.elo[S.elo.length-1]:"beginner level"}). Below is a JSON log of their reviewed games, oldest first, from their point of view. Accuracy is chess.com-style (0-100).
+  const tcNote=PG_TC==="all"?"These games mix time controls; each has a timeControl field (bullet, blitz, rapid or daily). Point out differences between them when the log shows any.":`All of these are ${PG_TC} games, so judge them as ${PG_TC}.`;
+  const prompt=`You are a friendly chess coach writing a progress report for a club player (username ${HERO}, ${PG_TC==="all"?"":PG_TC+" "}rated around ${S.elo.length?S.elo[S.elo.length-1]:"beginner level"}). Below is a JSON log of their reviewed games, oldest first, from their point of view. Accuracy is chess.com-style (0-100).
 
 Write the report in plain, simple English that a 13-year-old could follow. Describe moves in words, never in chess notation: say "move 16, your queen takes on e2" instead of "16...Qxe2", "castles" instead of "O-O". Be warm and direct, and talk to the player as "you". No jargon without a short explanation. 180 to 280 words. Plain text only: short paragraphs, and at most one list of 2-3 items, written as lines starting with "- ". No headings, no bold, no emoji.
 
@@ -1488,6 +1520,8 @@ Cover, in this order:
 3. The one or two habits costing the most points, each with a specific example move from the log and why it went wrong.
 4. Two concrete things to practise in the next few games.
 
+${tcNote}
+
 Only use facts from the log. Do not invent games, moves or ratings.
 
 GAME LOG:
@@ -1496,7 +1530,7 @@ ${JSON.stringify(mine)}`;
   try{
     const r=await SAMPLER(prompt,{modelTier:"default",onText:({text})=>{show(text);if(!st.dataset.w){st.dataset.w=1;st.innerHTML='<span class="fx-shimmer st">Writing…</span>'}}});
     show(r.text);delete st.dataset.w;st.textContent="Report written just now.";btn.textContent="Rewrite report";
-    try{localStorage.setItem("gr-report",JSON.stringify({n:S.n,at:Date.now(),text:r.text}))}catch(e){}
+    try{localStorage.setItem("gr-report-"+PG_TC,JSON.stringify({n:S.n,at:Date.now(),text:r.text}))}catch(e){}
   }catch(e){
     delete st.dataset.w;st.textContent=e&&e.code==="not_granted"?"Permission wasn't given, so no report was written.":e&&e.code==="rate_limited"?"Too many requests right now. Try again in a minute.":"Couldn't write the report this time. Try again later.";
   }finally{btn.disabled=false}
@@ -1538,7 +1572,7 @@ Notable moves with the coach's notes: ${JSON.stringify(moves.slice(0,30))}`;
 (function(){
   const inSt=window.parent!==window&&/streamlitUrl=/.test(location.search);
   if(!inSt)return;
-  document.body.classList.add("in-streamlit");
+  document.body.classList.add("in-streamlit");document.documentElement.classList.add("in-streamlit");if(typeof size==="function")setTimeout(size,0);
   const send=(type,extra)=>window.parent.postMessage(Object.assign({isStreamlitMessage:true,type},extra||{}),"*");
   send("streamlit:componentReady",{apiVersion:1});
   window.ST={active:true,args:{},send:v=>send("streamlit:setComponentValue",{value:v,dataType:"json"})};

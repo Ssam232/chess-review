@@ -236,7 +236,7 @@
   let LS = { lesson: null, line: "main", k: 0, practice: false, wrong: 0 };
   function lineMoves(l, line) { if (line === "main") return l.main; const b = l.branches[+line]; return l.main.slice(0, b.start).concat(b.moves); }
   function fenAt(moves, k) { const c = new Chess(); for (let i = 0; i < k; i++) c.move({ from: moves[i].uci.slice(0, 2), to: moves[i].uci.slice(2, 4), promotion: moves[i].uci[4] || "q" }); return c.fen(); }
-  function openLessons() { LS.lesson = null; renderLessonList(); flipped = false; drawBoard(new Chess().fen(), null, null, null, null); bars(sideBar("b", "Black"), sideBar("w", "White")); }
+  function openLessons() { LS.lesson = null; renderLessonList(); if (typeof size === "function") setTimeout(size, 0); flipped = false; drawBoard(new Chess().fen(), null, null, null, null); bars(sideBar("b", "Black"), sideBar("w", "White")); }
   function renderLessonList() {
     const el = document.getElementById("learnPanel"), done = lLoad();
     const card = l => { const d = done[l.id] || {}, n = Object.keys(d).length, total = 1 + l.branches.length;
@@ -247,7 +247,7 @@
       <div class="ls-group">For Black</div>${T.lessons.filter(l => l.side === "b").map(card).join("")}`;
     el.querySelectorAll(".ls-card").forEach(c => c.onclick = () => openLesson(T.lessons.find(l => l.id === c.dataset.id)));
   }
-  function openLesson(l) { LS = { lesson: l, line: "main", k: 0, practice: false, wrong: 0 }; flipped = l.side === "b"; renderLesson(true); }
+  function openLesson(l) { LS = { lesson: l, line: "main", k: 0, practice: false, wrong: 0 }; flipped = l.side === "b"; renderLesson(true); if (typeof size === "function") size(); if (window.PLATFORM && PLATFORM.isPhone) window.scrollTo({ top: 0 }); }
   function renderLesson(fresh) {
     const l = LS.lesson, el = document.getElementById("learnPanel"), moves = lineMoves(l, LS.line), done = lLoad()[l.id] || {};
     const chips = [`<button data-line="main" class="${LS.line === "main" ? "on" : ""}">Main line${done.main ? " ✓" : ""}</button>`].concat(l.branches.map((b, i) => `<button data-line="${i}" class="${LS.line === String(i) ? "on" : ""}">${esc(b.name)}${done["b" + i] ? " ✓" : ""}</button>`)).join("");

@@ -37,19 +37,24 @@ jobs:
           node-version: 22
 
       - name: Get Stockfish
+        timeout-minutes: 6
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p "$RUNNER_TEMP/sf" && cd "$RUNNER_TEMP/sf"
           BIN=""
-          # newest official release first; Ubuntu's packaged Stockfish if that doesn't work
-          if gh release download --repo official-stockfish/Stockfish --pattern '*ubuntu-x86-64-avx2.tar' 2>/dev/null; then
-            tar xf ./*.tar && BIN=$(find "$RUNNER_TEMP/sf" -type f -name '*ubuntu-x86-64-avx2' | head -1) && chmod +x "$BIN"
-          fi
-          if [ -z "$BIN" ] || ! echo quit | "$BIN" >/dev/null 2>&1; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq stockfish
+          ok() { [ -n "$1" ] && [ -x "$1" ] && timeout 15 sh -c "printf 'uci\nquit\n' | '$1'" | grep -q uciok; }
+          # Ubuntu's packaged Stockfish first (quick and reliable); the newest official build if that fails
+          if timeout 180 sudo apt-get install -y -qq -o DPkg::Lock::Timeout=60 stockfish >/dev/null 2>&1; then
             BIN=$(command -v stockfish || echo /usr/games/stockfish)
           fi
+          if ! ok "$BIN"; then
+            BIN=""
+            if timeout 90 gh release download --repo official-stockfish/Stockfish --pattern '*ubuntu-x86-64-avx2.tar'; then
+              tar xf ./*.tar && BIN=$(find "$RUNNER_TEMP/sf" -type f -name '*ubuntu-x86-64-avx2' | head -1) && chmod +x "$BIN"
+            fi
+          fi
+          ok "$BIN" || { echo "Couldn't get a working Stockfish"; exit 1; }
           echo "Using $BIN"
           echo "STOCKFISH=$BIN" >> "$GITHUB_ENV"
 

@@ -84,29 +84,10 @@
   const pzSave = s => { try { localStorage.setItem(PZKEY, JSON.stringify(s)); } catch (e) { } };
   function buildPuzzles() {
     const list = [], seen = new Set(), key = f => f.split(" ").slice(0, 4).join(" ");
-    for (const x of libEntries()) {
-      const D = x.D; if (!D || !D.moves || !D.lines) continue; const H = D.headers;
-      const hs = isHero(H.White) && !isHero(H.Black) ? 0 : isHero(H.Black) && !isHero(H.White) ? 1 : null; if (hs === null) continue;
-      const w0 = D.fens[0].split(" ")[1] === "w", sideOf = i => ((i % 2 === 0) === w0) ? 0 : 1, opp = hs === 0 ? H.Black : H.White;
-      const lineScore = l => l.score || parseEvalTxt(l.eval);
-      D.moves.forEach((m, i) => {
-        const mk = (fi, kind, prompt) => { const L = D.lines[fi]; if (!L || !L[0] || !L[0].uci || !L[0].uci.length) return; const fen = D.fens[fi]; if (seen.has(key(fen))) return; seen.add(key(fen));
-          const wtm = fen.split(" ")[1] === "w";
-          list.push({ id: "g:" + gameId(D) + ":" + fi, src: kind, game: `vs ${opp}`, fen, side: wtm ? "w" : "b", best: L[0].uci[0], line: L[0].uci, lineSan: L[0].san,
-            score: pov(lineScore(L[0]), wtm), alts: L.map(l => ({ uci: l.uci[0], score: pov(lineScore(l), wtm) })), prompt,
-            title: kind === "fix" ? "Fix your mistake" : kind === "mate" ? "Find the checkmate" : "Punish it", theme: kind === "fix" ? "From your games" : kind === "mate" ? "Missed checkmates" : "Punish mistakes", strict: kind === "mate", date: H.Date || "" }); };
-        const mateFor = (sc, s) => sc && "mate" in sc && sc.mate !== 0 && ((sc.mate > 0) === (s === 0)) ? Math.abs(sc.mate) : null;
-        if (sideOf(i) === hs && D.lines[i] && D.lines[i][0]) {
-          const L = D.lines[i][0], n = mateFor(lineScore(L), hs), after = D.evals[i + 1] && D.evals[i + 1].raw;
-          if (n && n <= 3 && m.uci !== L.uci[0] && !(after && after.mate === 0) && !(mateFor(after, hs) && mateFor(after, hs) <= n - 1))
-            mk(i, "mate", `In your game vs ${opp}, you had checkmate in ${n === 1 ? "one" : n} here but played ${m.san}. Find the mate!`);
-        }
-        if (sideOf(i) === hs && ["mistake", "blunder", "miss"].includes(m.cls))
-          mk(i, "fix", `In your game ${`vs ${opp}`}, you played ${m.san} here (${m.cls}). Find a better move.`);
-        if (sideOf(i) !== hs && ["mistake", "blunder"].includes(m.cls) && D.moves[i + 1] && ["inaccuracy", "mistake", "blunder", "miss"].includes(D.moves[i + 1].cls))
-          mk(i + 1, "punish", `${opp} just played ${m.san}, a ${m.cls}, and you missed the punishment. Find it now!`);
-      });
-    }
+    const add = p => { if (seen.has(key(p.fen))) return; seen.add(key(p.fen)); list.push(p); };
+    for (const x of libEntries()) Shared.gamePuzzles(x.D, HERO).forEach(add);
+    // puzzles from games analyzed in the background (Streamlit app), newest games first
+    for (const g of (window.serverGames ? serverGames() : [])) (g.puzzles || []).forEach(add);
     for (const d of T.drills) { if (seen.has(key(d.fen))) continue; seen.add(key(d.fen));
       list.push({ id: "d:" + d.id, src: "drill", theme: d.theme, title: d.title, fen: d.fen, side: d.side, kind: d.kind, limit: d.limit, best: d.best, line: null, lineSan: d.line, score: d.score, strict: d.strict, prompt: d.prompt, explain: d.explain }); }
     return list;
@@ -125,6 +106,7 @@
     const due = PZ.list.filter(p => !st[p.id] || st[p.id].due <= now).length;
     return { attempted, firstTry, due, total: PZ.list.length };
   }
+  window.resetPuzzles = () => { if (PZ.list.length) PZ.list = buildPuzzles(); };
   window.puzzleStats = () => { if (!PZ.list.length) PZ.list = buildPuzzles(); return stats(); };
   function record(p, solvedFirstTry) {
     const st = pzLoad(), s = st[p.id] || { box: 0, ok: 0, bad: 0 };

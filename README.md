@@ -8,6 +8,15 @@ A chess.com-style game review that runs entirely in your browser:
 - **Progress & Library**: your reviews, trends and puzzle stats, saved in your browser.
 - **Straight from chess.com**: the online version lists your recent chess.com games in **New game**. One tap analyzes one.
 
+## Reviews that are ready before you open the app
+
+A GitHub job in this repo (`.github/workflows/analyze.yml`) checks chess.com every 10 minutes. When you've finished a game, it runs full Stockfish on it and saves the review in `frontend/reviews`. By the time you open the app the game shows **Ready**, opens instantly, and is already counted in Progress and Puzzles.
+
+- The first run imports your last 30 days of games. After that it only analyzes new ones.
+- GitHub sometimes starts scheduled jobs a few minutes late. If a game isn't ready yet, tapping it analyzes it on your device as before.
+- To re-run it by hand or import further back: open the repo's **Actions** tab, pick **Analyze new games**, click **Run workflow**, and set the number of days.
+- It's free for public repos. GitHub pauses scheduled jobs in repos with no activity for 60 days; the job's own commits count as activity while you keep playing.
+
 ## Fast path from "game over" to review
 
 - The first look at a game is ready in a few seconds (a quick pass at depth 10). A deeper pass then runs in the background and updates the review in place. A small "Refining analysis" badge shows how far along it is.

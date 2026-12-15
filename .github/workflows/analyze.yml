@@ -1,0 +1,71 @@
+# Analyzes new chess.com games in the background so reviews are ready when you open the app.
+# Runs every 10 minutes (GitHub may start it a few minutes late when it's busy), and whenever the
+# analyzer itself changes. Results are committed to frontend/reviews, which the app reads directly.
+name: Analyze new games
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/analyze.yml"
+      - "tools/**"
+  workflow_dispatch:
+    inputs:
+      days:
+        description: "How many days back to look for games"
+        default: "30"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: analyze-games
+  cancel-in-progress: false
+
+jobs:
+  analyze:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Get Stockfish
+        run: |
+          set -e
+          mkdir -p "$RUNNER_TEMP/sf" && cd "$RUNNER_TEMP/sf"
+          BIN=""
+          if curl -fsSL -o sf.tar https://github.com/official-stockfish/Stockfish/releases/latest/download/stockfish-ubuntu-x86-64-avx2.tar; then
+            tar xf sf.tar
+            BIN=$(find "$RUNNER_TEMP/sf" -type f -name 'stockfish-ubuntu-x86-64-avx2' | head -1)
+          fi
+          if [ -z "$BIN" ]; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq stockfish
+            BIN=$(command -v stockfish || echo /usr/games/stockfish)
+          fi
+          chmod +x "$BIN"
+          echo "STOCKFISH=$BIN" >> "$GITHUB_ENV"
+
+      - name: Analyze
+        env:
+          CHESS_USER: Ssam232
+          BACKFILL_DAYS: ${{ inputs.days || '30' }}
+          DEPTH: "18"
+          MAX_MINUTES: "50"
+        run: node tools/analyze_games.js
+
+      - name: Save the reviews
+        if: always()
+        run: |
+          git config user.name "chess-review-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/reviews
+          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
+          git commit -q -m "Analyze new games"
+          for i in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 5; done
+          exit 1

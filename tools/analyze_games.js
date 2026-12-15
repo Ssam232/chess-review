@@ -128,6 +128,7 @@ async function engines() {
 
 // one check: find games we haven't analyzed yet and analyze them, newest first
 async function pass(sinceSec, deadline) {
+  sync(); // start from what's on GitHub, so two runs never fight over the index
   fs.mkdirSync(OUT, { recursive: true });
   const idx = readIndex(), done = new Set(idx.games.map(g => g.id));
   const all = await recentGames(sinceSec);
@@ -164,12 +165,18 @@ async function pass(sinceSec, deadline) {
   return n;
 }
 
-// commit and push the reviews (on GitHub only)
+// commit and push the reviews (on GitHub only). If that fails, line up with GitHub again: anything
+// that didn't make it is simply missing from the index, so the next check analyzes it again.
+const sh = c => execSync(c, { stdio: "inherit", shell: "/bin/bash" });
+function sync() {
+  if (!process.env.GITHUB_ACTIONS) return;
+  try { sh("git rebase --abort >/dev/null 2>&1; git fetch -q origin main && git reset -q --hard origin/main"); } catch (e) { log("couldn't sync with GitHub:", e.message); }
+}
 function save(msg) {
   if (!process.env.GITHUB_ACTIONS) return;
   try {
-    execSync(`git add frontend/reviews && (git diff --cached --quiet || (git commit -q -m ${JSON.stringify(msg)} && (git pull -q --rebase && git push -q || (sleep 3 && git pull -q --rebase && git push -q))))`, { stdio: "inherit", shell: "/bin/bash" });
-  } catch (e) { log("couldn't push this time; it goes with the next one"); }
+    sh(`git add frontend/reviews && (git diff --cached --quiet || (git commit -q -m ${JSON.stringify(msg)} && (git pull -q --rebase && git push -q || (sleep 3 && git pull -q --rebase && git push -q))))`);
+  } catch (e) { log("couldn't push this time; it gets redone on the next check"); sync(); }
 }
 
 // other runs of this workflow that are going right now (GitHub only)
@@ -190,6 +197,7 @@ const supersededBy = () => otherRuns().find(r => r.databaseId > ME && r.event !=
     if (EVENT === "schedule" && otherRuns().length) { log("The watcher is already running. Nothing to do."); return; }
     for (let k = 0; k < 24 && otherRuns().some(r => r.databaseId < ME); k++) { if (k === 0) log("waiting for the previous watcher to hand over"); await sleep(15000); }
   }
+  if (WATCH) { const s = supersededBy(); if (s) { log(`a newer run (${s.databaseId}) is taking over`); shutdown(0); return; } }
   // first check looks back BACKFILL_DAYS, so anything missed while nothing was running gets picked up
   let n = await pass(Math.floor(Date.now() / 1000) - DAYS * 86400, deadline);
   if (!WATCH) { log(`done: ${n} new review${n === 1 ? "" : "s"}`); shutdown(0); return; }

@@ -36,19 +36,20 @@ jobs:
           node-version: 22
 
       - name: Get Stockfish
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -e
           mkdir -p "$RUNNER_TEMP/sf" && cd "$RUNNER_TEMP/sf"
           BIN=""
-          if curl -fsSL -o sf.tar https://github.com/official-stockfish/Stockfish/releases/latest/download/stockfish-ubuntu-x86-64-avx2.tar; then
-            tar xf sf.tar
-            BIN=$(find "$RUNNER_TEMP/sf" -type f -name 'stockfish-ubuntu-x86-64-avx2' | head -1)
+          # newest official release first; Ubuntu's packaged Stockfish if that doesn't work
+          if gh release download --repo official-stockfish/Stockfish --pattern '*ubuntu-x86-64-avx2.tar' 2>/dev/null; then
+            tar xf ./*.tar && BIN=$(find "$RUNNER_TEMP/sf" -type f -name '*ubuntu-x86-64-avx2' | head -1) && chmod +x "$BIN"
           fi
-          if [ -z "$BIN" ]; then
+          if [ -z "$BIN" ] || ! echo quit | "$BIN" >/dev/null 2>&1; then
             sudo apt-get update -qq && sudo apt-get install -y -qq stockfish
             BIN=$(command -v stockfish || echo /usr/games/stockfish)
           fi
-          chmod +x "$BIN"
+          echo "Using $BIN"
           echo "STOCKFISH=$BIN" >> "$GITHUB_ENV"
 
       - name: Analyze
@@ -64,6 +65,7 @@ jobs:
         run: |
           git config user.name "chess-review-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          mkdir -p frontend/reviews
           git add frontend/reviews
           if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
           git commit -q -m "Analyze new games"

@@ -1246,7 +1246,7 @@ window.serverGames=serverGames;
 function loadServer(){
   serverReady=(async()=>{try{const r=await fetch("reviews/index.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return null;const j=await r.json();if(!j||!Array.isArray(j.games))return null;
     const changed=!SERVER||SERVER.updated!==j.updated;SERVER=j;
-    if(changed){if(window.resetPuzzles)resetPuzzles();const s=document.getElementById("splash");if(s&&!s.hidden)showSplash()}
+    if(changed){if(window.resetPuzzles)resetPuzzles();const s=document.getElementById("splash");if(s&&!s.hidden)showSplash();else if(typeof renderRecent==="function")renderRecent()}
     return SERVER}catch(e){return null}})();
   return serverReady;
 }
@@ -1632,6 +1632,8 @@ Notable moves with the coach's notes: ${JSON.stringify(moves.slice(0,30))}`;
 })();
 function relTime(s){const d=Date.now()/1000-s;return d<90?"just now":d<3600?Math.round(d/60)+" min ago":d<86400?Math.round(d/3600)+" h ago":Math.round(d/86400)+" d ago"}
 function recentRows(list,a){
+  const key=JSON.stringify([a.error,a.recent&&a.recent.map(g=>g.id+(serverGames().some(x=>x.id===String(g.id))?"r":""))]);
+  if(list.dataset.key===key&&list.children.length)return; list.dataset.key=key; // nothing changed: leave the list alone
   if(a.error){list.innerHTML=`<div class="rc-msg">${esc(a.error)}</div>`;return}
   if(!a.recent){list.innerHTML='<div class="rc-skel fx-skel"></div><div class="rc-skel fx-skel"></div><div class="rc-skel fx-skel"></div>';return}
   if(!a.recent.length){list.innerHTML=`<div class="rc-msg">No recent games found for ${esc(a.user||HERO)}.</div>`;return}
@@ -1640,11 +1642,47 @@ function recentRows(list,a){
     return `<button type="button" class="rc-item rc-in" style="--i:${i}" data-i="${i}"><span class="rc-res ${r}">${r==="win"?"W":r==="loss"?"L":"D"}</span><span class="rc-main"><b>vs ${esc(opp)} <span class="rc-sub">(${esc(oppElo)})</span></b><span class="rc-sub">${esc(g.timeClass||"")} · ${g.heroColor==="b"?"Black":"White"} · ${esc(relTime(g.end||0))}${acc!=null?` · ${acc}% accuracy`:""}</span></span>${sg?`<span class="rc-go ready">${FX.CHECK}Ready</span>`:`<span class="rc-go">${i===0?"Analyze latest":"Analyze"}</span>`}</button>`}).join("");
   list.querySelectorAll(".rc-item").forEach(b=>b.onclick=()=>{const g=a.recent[+b.dataset.i];const sg=serverGames().find(x=>x.id===String(g.id));if(sg){openServerGame(sg);return}try{const pg=Analyzer.parseGame(g.pgn);closeModal("importModal");runAnalysis(pg,+document.getElementById("depthIn").value||18)}catch(err){alertBox(err.message)}});
 }
+// ---- recent games: shown at once from the background reviews, then topped up straight from chess.com
+let LIVE=null,LIVE_FAIL=false,LIVE_BUSY=false;
+const DRAWS=["agreed","repetition","stalemate","insufficient","50move","timevsinsufficient"];
+function ccGame(g){const w=g.white||{},b=g.black||{},hero=(w.username||"").toLowerCase()===HERO.toLowerCase()?"w":"b",res=(hero==="w"?w:b).result||"";
+  return {id:String(g.uuid||(g.url||"").split("/").pop()),url:g.url||"",pgn:g.pgn,white:w.username||"?",black:b.username||"?",whiteElo:w.rating||"",blackElo:b.rating||"",
+    heroColor:hero,result:res==="win"?"win":DRAWS.includes(res)?"draw":"loss",timeClass:g.time_class||"",end:g.end_time||0}}
+async function fetchLive(){ // this month and last month, side by side
+  const u=HERO.toLowerCase(),d=new Date(),ym=k=>{const x=new Date(Date.UTC(d.getUTCFullYear(),d.getUTCMonth()-k,1));return `${x.getUTCFullYear()}/${String(x.getUTCMonth()+1).padStart(2,"0")}`};
+  const get=async p=>{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),8000);try{const r=await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/games/${p}`,{signal:ctl.signal});
+    if(r.status===404)return [];if(!r.ok)throw new Error("chess.com answered "+r.status);return (await r.json()).games||[]}finally{clearTimeout(tm)}};
+  const [a,b]=await Promise.all([get(ym(0)),get(ym(1)).catch(()=>[])]);
+  return a.concat(b).filter(g=>(g.rules||"chess")==="chess"&&g.pgn&&[g.white&&g.white.username,g.black&&g.black.username].some(n=>n&&n.toLowerCase()===u))
+    .sort((x,y)=>y.end_time-x.end_time).slice(0,12).map(ccGame);
+}
+function srvRecent(){return serverGames().map(g=>({id:String(g.id),white:g.white,black:g.black,whiteElo:g.whiteElo,blackElo:g.blackElo,heroColor:g.heroColor,
+  result:(g.summary&&g.summary.heroResult)||"draw",timeClass:g.timeClass||tcOf(g.summary||{}),end:g.end||0}))}
+function mergedRecent(){
+  const st=(window.ST&&window.ST.args&&window.ST.args.recent)||null,map=new Map();
+  for(const src of [LIVE,st,srvRecent()])for(const g of (src||[]))if(!map.has(g.id))map.set(g.id,g);
+  if(!map.size)return (LIVE||st)?[]:null;
+  return [...map.values()].sort((a,b)=>b.end-a.end).slice(0,12);
+}
 function renderRecent(){
-  if(!window.ST)return;const a=window.ST.args||{};
+  const rec=mergedRecent(),stErr=window.ST&&window.ST.args&&window.ST.args.error;
+  if(!window.ST&&!rec)return; // nowhere to get games from here
+  const a={user:HERO,recent:rec,error:!rec&&LIVE_FAIL&&stErr?stErr:null};
   document.getElementById("recentBox").hidden=false;recentRows(document.getElementById("rcList"),a);
   document.getElementById("spRecentSec").hidden=false;recentRows(document.getElementById("spRcList"),a);
 }
+async function refreshRecent(ev){
+  if(LIVE_BUSY)return;LIVE_BUSY=true;
+  const btns=[document.getElementById("rcRefresh"),document.getElementById("spRefresh")],say=x=>btns.forEach(b=>FX.swap(b,x));
+  if(ev)say("Checking…");
+  try{const [live]=await Promise.all([fetchLive(),loadServer()]);LIVE=live;LIVE_FAIL=false;renderRecent();if(ev){say("Up to date");setTimeout(()=>say("Refresh"),1400)}}
+  catch(e){LIVE_FAIL=true; // the browser couldn't reach chess.com: ask the Streamlit server instead
+    if(window.ST)window.ST.send({user:HERO,refresh:Date.now()});renderRecent();if(ev)setTimeout(()=>say("Refresh"),ev?900:0)}
+  finally{LIVE_BUSY=false}
+}
+setTimeout(()=>refreshRecent(),0);
+setInterval(()=>{const s=document.getElementById("splash");if(document.visibilityState==="visible"&&s&&!s.hidden)refreshRecent()},120000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshRecent()});
 function onStreamlitArgs(a){
   renderRecent();
   if(a.autoload&&a.autoload.pgn&&!analyzing){let seen=[];try{seen=JSON.parse(sessionStorage.getItem("gr-auto")||"[]")}catch(e){}
@@ -1652,7 +1690,6 @@ function onStreamlitArgs(a){
       (async()=>{if(serverReady)await serverReady;const sg=serverGames().find(x=>x.id===String(a.autoload.id));if(sg&&await openServerGame(sg))return;
         try{const g=Analyzer.parseGame(a.autoload.pgn);setTimeout(()=>runAnalysis(g,18),300)}catch(e){alertBox(e.message)}})()}}
 }
-function refreshRecent(){if(window.ST){window.ST.args.recent=null;window.ST.args.error=null;renderRecent();window.ST.send({user:HERO,refresh:Date.now()})}}
 document.getElementById("rcRefresh").onclick=refreshRecent;document.getElementById("spRefresh").onclick=refreshRecent;
 
 // ================= splash (home) =================

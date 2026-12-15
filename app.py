@@ -8,11 +8,14 @@ Links you can bookmark:
   ?user=Ssam232&latest=1   open straight into an analysis of Ssam232's newest game
   ?pgn=<url-encoded PGN>   analyze that game right away (handy for an iOS Shortcut)
 """
+import datetime as dt
 import json
 import mimetypes
 import os
 import pathlib
 import time
+
+from concurrent.futures import ThreadPoolExecutor
 
 import requests
 import streamlit as st
@@ -38,11 +41,14 @@ st.markdown(
 
 API = "https://api.chess.com/pub/player/{user}/games/archives"
 HEADERS = {"User-Agent": "chess-review-streamlit/1.0 (personal game review app)"}
-MOCK = os.environ.get("CHESS_REVIEW_MOCK")  # path to a JSON file of chess.com games, for offline testing
+MOCK = os.environ.get("CHESS_REVIEW_MOCK")
+DEFAULT_USER = os.environ.get("CHESS_USER", "Ssam232")  # so the first load already has your games
+SESSION = requests.Session()
+SESSION.headers.update(HEADERS)  # path to a JSON file of chess.com games, for offline testing
 
 
 def _get_json(url: str) -> dict:
-    r = requests.get(url, headers=HEADERS, timeout=10)
+    r = SESSION.get(url, timeout=8)
     if r.status_code == 404:
         raise LookupError("not found")
     r.raise_for_status()
@@ -55,12 +61,22 @@ def recent_games(user: str, bust: int = 0, limit: int = 12) -> list[dict]:
     if MOCK:
         games = json.loads(pathlib.Path(MOCK).read_text())["games"]
     else:
-        archives = _get_json(API.format(user=user.lower())).get("archives", [])
-        games = []
-        for url in reversed(archives[-2:]):  # this month, then last month if needed
-            games += _get_json(url).get("games", [])
-            if len(games) >= limit:
-                break
+        # this month and last month, fetched side by side (no need to ask for the list of months first)
+        today = dt.datetime.now(dt.timezone.utc).replace(day=1)
+        months = [today, (today - dt.timedelta(days=1)).replace(day=1)]
+        base = f"https://api.chess.com/pub/player/{user.lower()}/games/"
+
+        def month(d):
+            try:
+                return _get_json(base + d.strftime("%Y/%m")).get("games", [])
+            except LookupError:
+                return []
+
+        with ThreadPoolExecutor(2) as pool:
+            this, last = pool.map(month, months)
+        if not this and not last:
+            _get_json(API.format(user=user.lower()))  # raises LookupError for a username chess.com doesn't know
+        games = this + last
     out = []
     for g in sorted(games, key=lambda g: g.get("end_time", 0), reverse=True):
         if g.get("rules", "chess") != "chess" or not g.get("pgn"):
@@ -87,7 +103,7 @@ def recent_games(user: str, bust: int = 0, limit: int = 12) -> list[dict]:
 # ---------- who are we fetching for ----------
 qp = st.query_params
 if "user" not in st.session_state:
-    st.session_state.user = qp.get("user", "")
+    st.session_state.user = qp.get("user", "") or DEFAULT_USER
 if "bust" not in st.session_state:
     st.session_state.bust = 0
 

@@ -345,8 +345,8 @@ html.layout-phone #learnPanel .ls-ctrl{order:4;position:sticky;bottom:calc(var(-
 html.layout-phone #learnPanel .ls-strip{order:5}
 html.layout-phone #learnPanel .ls-idea{order:6}
 html.layout-phone #learnPanel .ls-box{order:7}
-/* Streamlit puts its own "Manage app" button over the bottom-right corner: keep the tabs above it */
-html.layout-phone.in-streamlit{--safe:calc(env(safe-area-inset-bottom,0px) + 44px)}
+/* Streamlit puts its own "Manage app" button over the bottom-right corner: the tabs make room beside it instead of losing board space under it */
+html.layout-phone.in-streamlit #tabbar{padding-right:138px}
 html.layout-phone .pg-head{position:sticky;top:-10px;background:#262522;z-index:2;padding:4px 0}
 html.layout-phone .toast{bottom:calc(var(--tabh) + var(--navh) + var(--safe) + 12px);max-width:90vw;text-align:center}
 /* --- phone (landscape): board left, panel right --- */
@@ -364,13 +364,14 @@ html.layout-phone-landscape .nav button{height:40px}
 
 .nav button{display:grid;place-items:center;color:#e4e3e1}.nvi{width:24px;height:24px;display:block}
 #play .ic{display:grid;place-items:center}
-html.layout-phone #mtop{height:46px}
-html.layout-phone .player{height:34px;padding:0 10px}
+html.layout-phone #mtop{height:42px}
+html.layout-phone .player{height:30px;padding:0 10px}
 html.layout-phone .avatar{width:24px;height:24px;font-size:12px}
 html.layout-phone #mstrip{padding:4px 6px}
-html.layout-phone #mstrip .ms{padding:5px 7px;font-size:13.5px}
-html.layout-phone{--navh:54px;--tabh:58px}
-html.layout-phone .nav button{height:44px}
+html.layout-phone #mstrip .ms{padding:4px 7px;font-size:13.5px}
+html.layout-phone{--navh:48px;--tabh:52px}
+html.layout-phone .nav button{height:38px}
+html.layout-phone .nav{padding:5px 8px}
 /* the coach moves into the board column on phones: fixed height so the board never jumps */
 html.layout-phone .boardcol>.coach{order:6;display:flex;height:var(--coachh,128px);padding:8px 10px;gap:8px;background:#262522;border-bottom:1px solid #3c3a37;overflow:hidden}
 html.layout-phone .boardcol>.coach .coachface{width:30px;height:30px;margin-top:2px}html.layout-phone .boardcol>.coach .coachface img{width:21px;height:21px}
@@ -382,6 +383,20 @@ html.layout-phone .boardcol>.coach .as-head{font-size:15px}
 html.layout-phone.m-noNav .boardcol>.coach{display:none}
 /* everything below the board-and-coach screen scrolls as before */
 html.layout-phone .right{border-top:6px solid #1f1e1c}
+.hlm{background:color-mix(in srgb,var(--mc) 28%,transparent);box-shadow:inset 0 -2px 0 var(--mc);border-radius:3px;padding:0 2px;margin:0 -1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.mksq{animation:mk-in .25s ease-out both}@keyframes mk-in{from{opacity:0}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.mksq{animation:none}}
+/* move links in the coach's text, and the way back */
+.app:not(.mode-puzzles):not(.mode-learn) .mvref{cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px;border-radius:4px;transition:background .15s}
+.app:not(.mode-puzzles):not(.mode-learn) .mvref:hover{background:rgba(129,182,76,.16)}.mvref:focus-visible{outline:2px solid #81b64c;outline-offset:1px}
+li.mvref{text-decoration:none;list-style:none;padding:5px 6px;margin:0 -6px}li.mvref b{text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px}
+.st-meta{font-size:13px;color:#6b6966;margin-bottom:4px}.st-sub{font-size:12px;font-weight:800;color:#6b6966;margin:8px 0 2px;text-transform:uppercase;letter-spacing:.05em}
+.st-list{margin:0;padding:0}
+#backRow{position:relative;height:0;z-index:7}#backRow[hidden]{display:none}
+#backBtn{position:absolute;right:8px;bottom:5px;display:inline-flex;align-items:center;gap:7px;background:#3c3a37;color:#fff;border:0;border-radius:999px;padding:8px 15px;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35);animation:fx-in .2s ease-out both;transition:background .15s,transform .12s}
+#backBtn:hover{background:#4a4844}#backBtn:active{transform:scale(.96)}#backBtn svg{width:16px;height:16px}
+html.layout-phone #backRow{order:4}html.layout-phone #backBtn{padding:6px 12px;font-size:13px;bottom:4px}
+.app.mode-puzzles #backRow,.app.mode-learn #backRow{display:none}
 #refinePill{position:fixed;right:14px;top:14px;z-index:55;background:#262522;border:1px solid #3c3a37;border-radius:20px;padding:7px 12px;font-size:13px;color:#cfcfcd;box-shadow:0 6px 18px rgba(0,0,0,.35);animation:fx-in .2s ease-out both}
 #refinePill b{color:#81b64c;font-variant-numeric:tabular-nums}
 html.layout-phone #refinePill{top:auto;right:10px;bottom:calc(var(--tabh) + var(--navh) + var(--safe) + 8px);padding:5px 10px;font-size:12px}
@@ -507,6 +522,7 @@ html.layout-phone .sp-tile{width:88px;height:88px;border-radius:18px}
       <div class="player" id="ptop"></div>
       <svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 360"></svg>
       <div class="player" id="pbot"></div>
+      <div id="backRow" hidden><button type="button" id="backBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 9h10a6 6 0 0 1 0 12h-3" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Back</span></button></div>
       <div id="mstrip" aria-label="Moves"></div>
     </div>
   </div>
@@ -785,6 +801,14 @@ function setEvalBar(e){
   lbl.textContent=t; lbl.className="lbl "+(whiteAhead?"bot":"top");
   lbl.style.transform=flipped?"rotate(180deg)":"";
 }
+// phrases the coach ties to the board ("two pawns") share a colour with those squares
+const MARKC=["#a874ff","#ff5ca8","#2f95ff"];
+function markList(m){return (m&&m.marks||[]).filter(k=>k&&k.sqs&&k.sqs.length&&k.b>k.a).sort((a,b)=>a.a-b.a).filter((k,j,a)=>!j||k.a>=a[j-1].b).slice(0,3)}
+function markedWhy(m){const L=markList(m);if(!L.length)return esc(m.why);let s="",at=0;
+  L.forEach((k,j)=>{s+=esc(m.why.slice(at,k.a))+`<span class="hlm" style="--mc:${MARKC[j]}" data-k="${j}">${esc(m.why.slice(k.a,k.b))}</span>`;at=k.b});return s+esc(m.why.slice(at))}
+function drawMarks(m){const ly=document.getElementById("lyHl");if(!ly)return;let s="";
+  markList(m).forEach((k,j)=>k.sqs.forEach(sq=>{const [x,y]=sqXY(sq);s+=`<rect class="mksq" x="${x+1.5}" y="${y+1.5}" width="42" height="42" rx="3" fill="${MARKC[j]}" fill-opacity=".38" stroke="${MARKC[j]}" stroke-width="3"/>`}));
+  ly.insertAdjacentHTML("beforeend",s)}
 function describe(i){ // i = index of move just played (0-based)
   const m=D.moves[i], num=Math.floor(i/2)+1, dot=i%2===0?".":"...";
   const n=CLS[m.cls].name, art=/^[AEIOU]/.test(n)?"an":"a";
@@ -809,8 +833,8 @@ function describe(i){ // i = index of move just played (0-based)
   }
   const after=D.evals[i+1];
   const chip=`<span class="evalchip ${after.w>=50?"wchip":""}">${esc(after.txt)}</span>`;
-  const why=m.why?`<div class="why">${esc(m.why)}</div>`:"";
-  return hz(`<div style="display:flex;gap:8px;align-items:center">${iconSVG(m.cls,22)}<div style="flex:1">${chip}${head}${txt}</div></div>${why}${extra}`);
+  const why=m.why?`<div class="why">${markedWhy(m)}</div>`:"";
+  return hz(`<div style="display:flex;gap:8px;align-items:center">${iconSVG(m.cls,22)}<div style="flex:1">${chip}${head}${txt}</div></div>${why}${extra}`).replace(new RegExp(`<span class="mvref" data-p="${i+1}" role="link" tabindex="0">`,"g"),"<span>");
 }
 function tcLabel(){const m=(H.TimeControl||"").match(/^(\d+)(?:\+(\d+))?/);if(!m)return"";const b=+m[1],inc=+(m[2]||0);const mins=b/60;const kind=(b+40*inc)<180?"Bullet":(b+40*inc)<600?"Blitz":(b+40*inc)<3600?"Rapid":"Classical";return `${mins>=1?Math.round(mins*10)/10+" min":b+" sec"}${inc?" + "+inc:""} ${kind}`}
 function render(){
@@ -825,7 +849,7 @@ function render(){
     else if(ply!==prevPly){anim={moves:[]}}
   }
   window._noanim=false;
-  drawBoard(fen,last,badge,best,anim); prevPly=ply;
+  drawBoard(fen,last,badge,best,anim); prevPly=ply; if(ply>0)drawMarks(D.moves[ply-1]);
   // when showing best arrow for the previous move, draw on the position BEFORE? chess.com draws it on current position from prior; keep on current board
   const top=flipped?"w":"b",bot=flipped?"b":"w";
   document.getElementById("ptop").innerHTML=playerHTML(top,fen);
@@ -834,9 +858,11 @@ function render(){
   const bub=document.getElementById("bubble");
   document.querySelector(".right").classList.toggle("debrief-mode",showAssess&&ply===N&&N>0);
   if(showAssess&&ply===N&&N>0){bub.innerHTML=assessHTML(assessGame(),true)}
+  else if(ply===0&&N>0){bub.innerHTML=startHTML(assessGame())}
   else if(ply===0){const meta=[tcLabel(),H.Date&&H.Date!=="????.??.??"?esc(H.Date):""].filter(Boolean).join(" · ");
     bub.innerHTML=`<b>${esc(H.White)}</b> vs <b>${esc(H.Black)}</b>${meta?" · "+meta:""}<div class="why">Use ← → or click a move. Each move gets a verdict and the reason behind it. Scores are in pawns from White's point of view: +1.0 means White is a pawn better, −1.0 means Black is, and "M3" means a forced mate in 3.</div><div class="bestline">Analyzed with ${esc((D.meta&&D.meta.engine)||"Stockfish")} at depth ${(D.meta&&D.meta.depth)||18}.</div>`}
   else bub.innerHTML=describe(ply-1);
+  bub.scrollTop=0;
   bub.classList.remove("anim"); void bub.offsetWidth; bub.classList.add("anim");
   const sl=document.getElementById("showline"); if(sl) sl.onclick=()=>startPreview(ply-1);
   document.querySelectorAll(".mv").forEach(e=>e.classList.toggle("active",+e.dataset.p===ply));
@@ -901,10 +927,12 @@ function hz(html){ // rewrite chess notation inside text (never inside tags, nev
       const pawnOnly=/^[a-h][1-8][+#]?$/.test(san);
       if(pawnOnly&&!num&&!MOVECTX.test(str.slice(Math.max(0,off-16),off)))return all;
       let w=sanWords(san); if(/^\s+(?:was|is|would have been)\s+checkmate/.test(str.slice(off+all.length)))w=w.replace(/, checkmate$/,"");
-      return `${num?`move ${num} (`:""}<span class="mvw">${w}</span>${num?")":""}`;
+      if(!num)return `<span class="mvw">${w}</span>`;
+      const p=2*(+num)-(/^\d+\.\.\./.test(all)?0:1);
+      return `<span class="mvref" data-p="${p}" role="link" tabindex="0">move ${num} (<span class="mvw">${w}</span>)</span>`;
     });
     return out.replace(/<\/span> <span class="mvw">/g,`</span>, then <span class="mvw">`);
-  }).join("").replace(/(^|[.!?]\s+|<(?:p|li|b|div)[^>]*>\s*)move (\d)/g,(a,pre,d)=>`${pre}Move ${d}`)
+  }).join("").replace(/(^|[.!?]\s+|<(?:p|li|b|div)[^>]*>\s*)(<span class="mvref"[^>]*>)?move (\d)/g,(a,pre,sp,d)=>`${pre}${sp||""}Move ${d}`)
     .replace(/(^|[.!?]\s+|<(?:p|li|div)[^>]*>\s*)(<span class="mvw">)([a-z])/g,(a,pre,sp,c)=>pre+sp+c.toUpperCase());
 }
 const lineWords=(sans,n)=>sans.slice(0,n).map(s=>`<span class="mvw">${esc(sanWords(s))}</span>`).join(", then ");
@@ -942,7 +970,7 @@ function assessGame(){
     if(x.s===op){
       const punished=nxt&&["best","excellent","great","brilliant"].includes(nxt.cls);
       const what=hung?`left a ${hung[1]} hanging with ${lab(x.i)}`:x.m.cls==="miss"?`missed a big chance with ${lab(x.i)}`:`made a big mistake with ${lab(x.i)}`;
-      S.push(`${lead}, ${O} ${what}, ${punished?`and ${P} made them pay right away with ${nxt.san}`:`but ${P} didn't take full advantage`}.`);
+      S.push(`${lead}, ${O} ${what}, ${punished?`and ${P} made them pay right away with ${lab(x.i+1)}`:`but ${P} didn't take full advantage`}.`);
     }else{
       const b=x.m.w_before,a=x.m.w_after;
       const why=hung?`and left the ${hung[1]} hanging`:qt?`and swapping the queens let ${O} off the hook`:x.m.cls==="miss"?`and missed a much stronger move (${x.m.best_san})`:"";
@@ -992,6 +1020,15 @@ function missedMatesFor(side){
   });
   return out;
 }
+// what the coach says before move 1: the debrief, with every move it mentions one tap away
+function startHTML(A){
+  const meta=[tcLabel(),H.Date&&H.Date!=="????.??.??"?esc(H.Date):""].filter(Boolean).join(" · ");
+  const look=A.work.concat(A.well.filter(x=>typeof x!=="string")).sort((a,b)=>a.ply-b.ply);
+  return `<div class="st-meta"><b>${esc(H.White)}</b> vs <b>${esc(H.Black)}</b>${meta?" · "+meta:""}</div>`
+    +hz(`<div class="as-head">${esc(A.head)}</div><div class="why">${esc(A.story.join(" "))}</div>`
+    +(look.length?`<div class="st-sub">Moves worth a look</div><ul class="st-list">${look.map(x=>`<li class="mvref" data-p="${x.ply}" role="link" tabindex="0"><b>${esc(x.label)}</b> ${esc((x.text||"").split(/(?<=[.!?])\s/)[0])}</li>`).join("")}</ul>`:""))
+    +`<div class="bestline">Tap a move to jump to it · press ▶ to go move by move</div>`;
+}
 function assessHTML(A,compact){
   if(compact) return hz(`<div class="as-head">${esc(A.head)}</div><div class="why">${esc(A.story.slice(0,2).join(" "))}</div>`)+`<div class="bestline">Your full debrief is in the Report tab. Press <b>Start Review</b> to go move by move.</div>`;
   const item=x=>typeof x==="string"?`<li>${esc(x)}</li>`:`<li class="as-link" data-p="${x.ply}"><b>${esc(x.label)}</b> ${esc(x.text)}</li>`;
@@ -1029,7 +1066,7 @@ function buildSummary(){
   document.getElementById("startrev").onclick=e=>{e.stopPropagation();tab("M");go(0)};
   const aib=document.getElementById("aiDebrief"); if(aib) aib.onclick=e=>{e.stopPropagation();aiDebrief()};
   const ra=document.getElementById("reanalyze"); if(ra) ra.onclick=e=>{e.preventDefault();e.stopPropagation();openImport(D.pgn,Math.min(22,((D.meta&&D.meta.depth)||18)+4))};
-  sum.onclick=e=>{const t=e.target.closest("[data-p]");if(t&&t.dataset.p!==""){tab("M");go(+t.dataset.p)}};
+  sum.onclick=e=>{const t=e.target.closest("[data-p]");if(t&&t.dataset.p!==""){e.stopPropagation();tab("M");jumpTo(+t.dataset.p)}};
 }
 function fmtSpent(s){return s<60?s.toFixed(s<10?1:0)+"s":Math.floor(s/60)+":"+String(Math.round(s%60)).padStart(2,"0")}
 function fmtClock(s){return Math.floor(s/60)+":"+String(Math.floor(s%60)).padStart(2,"0")}
@@ -1084,6 +1121,15 @@ function tab(w){const R=w==="R";document.getElementById("tabR").classList.toggle
 document.getElementById("tabR").onclick=()=>tab("R");
 document.getElementById("tabM").onclick=()=>tab("M");
 function go(p){if(analyzing)return;showAssess=false;ply=Math.max(0,Math.min(N,p));render()}
+const BACK=[];
+const plyName=p=>p===0?"the summary":p>=N?"the final position":`move ${Math.ceil(p/2)}`;
+function jumpTo(p){if(analyzing||!D)return;p=Math.max(0,Math.min(N,p));if(p===ply)return;BACK.push(ply);go(p);showBack()}
+function showBack(){const row=document.getElementById("backRow"),b=document.getElementById("backBtn");
+  if(!BACK.length){row.hidden=true;return}
+  const label=`Back to ${plyName(BACK[BACK.length-1])}`;if(row.hidden){b.querySelector("span").textContent=label;row.hidden=false}else FX.swap(b.querySelector("span"),label)}
+document.getElementById("backBtn").onclick=()=>{if(!BACK.length)return;go(BACK.pop());showBack()};
+document.addEventListener("click",e=>{const r=e.target.closest(".mvref");if(!r||!r.closest(".right,.coach,.boardcol"))return;if(window.currentMode&&currentMode()!=="review")return;e.preventDefault();jumpTo(+r.dataset.p)});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.classList&&e.target.classList.contains("mvref"))jumpTo(+e.target.dataset.p)});
 document.getElementById("first").onclick=()=>go(0);
 document.getElementById("prev").onclick=()=>go(ply-1);
 document.getElementById("next").onclick=()=>go(ply+1);
@@ -1137,10 +1183,10 @@ applySet();
 function loadGame(d,opts){
   if(!(opts&&opts.silent)){GAME_LOADED=true;hideSplash()}
   if(window.currentMode&&currentMode()!=="review"){window.setMode("review")}
-  showAssess=true;D=d;if(window.Analyzer&&D.lines&&D.fens)Analyzer.reexplain(D);H=D.headers;N=D.moves.length;ply=N;prevPly=null;gReveal=0;gCursor=null;
+  showAssess=false;BACK.length=0;D=d;if(window.Analyzer&&D.lines&&D.fens)Analyzer.reexplain(D);H=D.headers;N=D.moves.length;ply=0;prevPly=null;gReveal=0;gCursor=null;
   flipped=isHero(H.Black)&&!isHero(H.White);
   document.title=`Game Review · ${H.White} vs ${H.Black}`;
-  buildSummary();buildMoves();tab("R");size();window._noanim=true;render();
+  buildSummary();buildMoves();tab("R");size();window._noanim=true;render();showBack();
   document.querySelectorAll(".summary>*").forEach((e,i)=>e.style.animationDelay=(i*35)+"ms");
   FX.reveal(document.querySelector("#summary .as-head"));
   document.querySelectorAll(".accbox").forEach(el=>{const target=+el.textContent;if(isNaN(target))return;const t0=performance.now();
@@ -1581,7 +1627,7 @@ Notable moves with the coach's notes: ${JSON.stringify(moves.slice(0,30))}`;
     window.ST.args=d.args||{};
     if(!window.ST.args.user&&!asked&&HERO){asked=true;window.ST.send({user:HERO,t:Date.now()})}
     onStreamlitArgs(window.ST.args)});
-  const fit=()=>{let h=900;try{h=Math.max(640,window.parent.innerHeight-8)}catch(e){}send("streamlit:setFrameHeight",{height:h})};
+  const fit=()=>{let h=900;try{h=Math.max(480,window.parent.innerHeight)}catch(e){}send("streamlit:setFrameHeight",{height:h})};
   fit();try{window.parent.addEventListener("resize",fit)}catch(e){}window.addEventListener("resize",fit);
 })();
 function relTime(s){const d=Date.now()/1000-s;return d<90?"just now":d<3600?Math.round(d/60)+" min ago":d<86400?Math.round(d/3600)+" h ago":Math.round(d/86400)+" d ago"}

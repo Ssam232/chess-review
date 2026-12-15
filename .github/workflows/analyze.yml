@@ -1,11 +1,15 @@
-# Analyzes new chess.com games in the background so reviews are ready when you open the app.
-# Runs every 10 minutes (GitHub may start it a few minutes late when it's busy), and whenever the
-# analyzer itself changes. Results are committed to frontend/reviews, which the app reads directly.
+# Keeps a watcher running that checks chess.com every 4 minutes and analyzes each finished game
+# right away, so the review is ready when you open the app.
+#
+# GitHub stops any job after 6 hours, so each watcher runs for about 5h40m and then starts the next
+# one itself. The 30-minute schedule is only a safety net: it restarts the watcher if it ever stops,
+# and exits straight away when one is already running. Pushing a change to the analyzer starts a
+# fresh watcher with the new code, and the old one hands over.
 name: Analyze new games
 
 on:
   schedule:
-    - cron: "3,13,23,33,43,53 * * * *"
+    - cron: "7,37 * * * *"
   push:
     branches: [main]
     paths:
@@ -14,20 +18,17 @@ on:
   workflow_dispatch:
     inputs:
       days:
-        description: "How many days back to look for games"
+        description: "How many days back to look for games on the first check"
         default: "120"
 
 permissions:
   contents: write
-
-concurrency:
-  group: analyze-games
-  cancel-in-progress: false
+  actions: write
 
 jobs:
-  analyze:
+  watch:
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
 
@@ -52,22 +53,16 @@ jobs:
           echo "Using $BIN"
           echo "STOCKFISH=$BIN" >> "$GITHUB_ENV"
 
-      - name: Analyze
+      - name: Watch for new games
         env:
+          GH_TOKEN: ${{ github.token }}
           CHESS_USER: Ssam232
           BACKFILL_DAYS: ${{ inputs.days || '120' }}
           DEPTH: "18"
-          MAX_MINUTES: "50"
-        run: node tools/analyze_games.js
-
-      - name: Save the reviews
-        if: always()
+          WATCH: "1"
+          POLL_SECONDS: "240"
+          WATCH_MINUTES: "340"
         run: |
           git config user.name "chess-review-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          mkdir -p frontend/reviews
-          git add frontend/reviews
-          if git diff --cached --quiet; then echo "Nothing new."; exit 0; fi
-          git commit -q -m "Analyze new games"
-          for i in 1 2 3; do git pull -q --rebase && git push -q && exit 0; sleep 5; done
-          exit 1
+          node tools/analyze_games.js

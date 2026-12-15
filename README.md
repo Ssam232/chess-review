@@ -10,10 +10,10 @@ A chess.com-style game review that runs entirely in your browser:
 
 ## Reviews that are ready before you open the app
 
-A GitHub job in this repo (`.github/workflows/analyze.yml`) checks chess.com every 10 minutes. When you've finished a game, it runs full Stockfish on it and saves the review in `frontend/reviews`. By the time you open the app the game shows **Ready**, opens instantly, and is already counted in Progress and Puzzles.
+A GitHub job in this repo (`.github/workflows/analyze.yml`) keeps a watcher running that checks chess.com every 4 minutes. When you've finished a game, it runs full Stockfish on it and saves the review in `frontend/reviews` straight away. Each watcher runs for about 5h40m and starts the next one itself; a 30-minute safety net restarts it if it ever stops. By the time you open the app the game shows **Ready**, opens instantly, and is already counted in Progress and Puzzles.
 
 - The first run imports your last 30 days of games. After that it only analyzes new ones.
-- GitHub sometimes starts scheduled jobs a few minutes late. If a game isn't ready yet, tapping it analyzes it on your device as before.
+- If a game isn't ready yet, tapping it analyzes it on your device as before.
 - To re-run it by hand or import further back: open the repo's **Actions** tab, pick **Analyze new games**, click **Run workflow**, and set the number of days.
 - It's free for public repos. GitHub pauses scheduled jobs in repos with no activity for 60 days; the job's own commits count as activity while you keep playing.
 

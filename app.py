@@ -25,8 +25,10 @@ st.set_page_config(page_title="Chess Game Review", page_icon="♞", layout="wide
 st.markdown(
     """
     <style>
-      #MainMenu, header, footer {visibility: hidden; height: 0;}
-      .block-container {padding: 0 !important; max-width: 100% !important;}
+      #MainMenu, header, footer, [data-testid="stHeader"], [data-testid="stDecoration"], [data-testid="stToolbar"] {display: none !important;}
+      .block-container, [data-testid="stMainBlockContainer"] {padding: 0 !important; max-width: 100% !important;}
+      [data-testid="stMain"], [data-testid="stAppViewContainer"] > section {padding-top: 0 !important;}
+      [data-testid="stVerticalBlock"] {gap: 0 !important;}
       [data-testid="stAppViewContainer"] {background: #312e2b;}
       iframe {border: 0; display: block;}
     </style>

@@ -185,7 +185,7 @@
     const c = new Chess(fen); const wtm = c.turn() === "w";
     const before = boardMap(fen);
     const mv = c.move({ from: uci.slice(0, 2), to: uci.slice(2, 4), promotion: uci[4] || "q" }); if (!mv) return {};
-    const after = boardMap(c.fen()), to = mv.to, from = mv.from, me = wtm, F = { san: mv.san };
+    const after = boardMap(c.fen()), to = mv.to, from = mv.from, me = wtm, F = { san: mv.san, to };
     F.mate = c.in_checkmate(); F.check = c.in_check();
     if (mv.captured) F.capture = PN[mv.captured] + " on " + to;
     if (mv.promotion) F.promo = PN[mv.promotion];
@@ -220,23 +220,43 @@
     F.hangsSelf = hanging(after, to) && mv.piece !== "p" && mv.piece !== "k";
     return F;
   }
+  // ---- marks: a phrase in the coach's text tied to squares on the board ("wins two pawns" → those two pawns).
+  // While a move is being explained, a marked phrase carries invisible markers; unmark() turns them into offsets.
+  let MKS = [];
+  const mark = (text, sqs) => { sqs = [...new Set((sqs || []).filter(Boolean))]; if (!sqs.length) return text; MKS.push(sqs); return `\u0001${MKS.length - 1}\u0002${text}\u0003`; };
+  const sqOf = s => (String(s || "").match(/ on ([a-h][1-8])$/) || [])[1];
+  function unmark(s) {
+    const marks = [], re = /\u0001(\d+)\u0002([^\u0003]*)\u0003/g; let out = "", last = 0, m;
+    while ((m = re.exec(s))) { out += s.slice(last, m.index); const a = out.length; out += m[2]; marks.push({ a, b: out.length, sqs: MKS[+m[1]] }); last = re.lastIndex; }
+    return { text: out + s.slice(last), marks };
+  }
+  // where `white` wins and loses material along a line, until the captures stop
+  function lineCaps(fen, ucis, white) {
+    const c = new Chess(fen), won = [], lost = []; let quiet = 0;
+    for (let k = 0; k < Math.min(8, (ucis || []).length); k++) {
+      const u = ucis[k], mv = c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || "q" }); if (!mv) break;
+      if (mv.captured) { ((mv.color === "w") === white ? won : lost).push(mv.flags.includes("e") ? mv.to[0] + mv.from[1] : mv.to); quiet = 0; }
+      else if (k >= 1 && ++quiet >= 2) break;
+    }
+    return { won, lost };
+  }
   function goodReasons(F) {
     const r = [];
     const short = x => x.replace(/ on [a-h][1-8]$/, "");
-    if (F.fork) r.push(F.fork[0].startsWith("king") ? `checks the king and hits the ${short(F.fork[1])} at the same time` : `forks the ${short(F.fork[0])} and the ${short(F.fork[1])} — two targets at once`);
-    if (F.pin) r.push(`pins the ${short(F.pin.pinned)} — it can't move without exposing the ${short(F.pin.behind)}`);
+    if (F.fork) r.push(F.fork[0].startsWith("king") ? `checks the king and hits ${mark(`the ${short(F.fork[1])}`, [sqOf(F.fork[1])])} at the same time` : `forks ${mark(`the ${short(F.fork[0])} and the ${short(F.fork[1])}`, F.fork.map(sqOf))} — two targets at once`);
+    if (F.pin) r.push(`pins ${mark(`the ${short(F.pin.pinned)}`, [sqOf(F.pin.pinned)])} — it can't move without exposing ${mark(`the ${short(F.pin.behind)}`, [sqOf(F.pin.behind)])}`);
     if (F.promo) r.push(`makes a new ${F.promo}`);
     if (F.evades && !F.capture) r.push("gets out of check");
-    if (F.escapes) r.push(`moves the ${F.escapes} to safety`);
-    if (F.defends) r.push(`protects the ${short(F.defends)}`);
-    if (F.removesThreat) r.push(`gets rid of the piece that was attacking the ${short(F.removesThreat)}`);
-    if (F.attacks) r.push(`goes after the ${short(F.attacks)}`);
+    if (F.escapes) r.push(`moves ${mark(`the ${F.escapes}`, [F.to])} to safety`);
+    if (F.defends) r.push(`protects ${mark(`the ${short(F.defends)}`, [sqOf(F.defends)])}`);
+    if (F.removesThreat) r.push(`gets rid of the piece that was attacking ${mark(`the ${short(F.removesThreat)}`, [sqOf(F.removesThreat)])}`);
+    if (F.attacks) r.push(`goes after ${mark(`the ${short(F.attacks)}`, [sqOf(F.attacks)])}`);
     if (F.castle) r.push("gets the king safe and connects the rooks");
     if (F.develops) r.push(`gets the ${F.develops} into the game`);
     if (F.center) r.push("grabs space in the middle of the board");
-    if (F.passed) r.push("pushes a free pawn closer to becoming a queen");
+    if (F.passed) r.push(`pushes ${mark("a free pawn", [F.passed])} closer to becoming a queen`);
     if (F.kingActive) r.push("brings the king into the fight — kings are strong in endgames");
-    if (F.pressures && !r.length) r.push(`puts pressure on the ${F.pressures} pawn`);
+    if (F.pressures && !r.length) r.push(`puts pressure on ${mark(`the ${F.pressures} pawn`, [F.pressures])}`);
     if (F.check && !r.length) r.push("gives check to keep up the pressure");
     return r;
   }
@@ -247,6 +267,7 @@
 
   function explainMove(i, ctx) {
     const { moves, P, out, OP, phase, fens } = ctx;
+    MKS = [];
     const m = moves[i], o = out[i], white = o.white, side = white ? "White" : "Black", opp = white ? "Black" : "White";
     const p = P[i], next = P[i + 1], best = p.lines[0], reply = next.lines[0];
     const F = facts(fens[i], m.uci, phase[i]);
@@ -263,6 +284,7 @@
     const afterPlayed = reply ? settledBalance(fens[i + 1], reply.uci, white) : balance(fens[i + 1], white);
     const afterBest = best ? settledBalance(fens[i], best.uci, white) : afterPlayed;
     const swing = afterPlayed - balBefore, bestSwing = afterBest - balBefore;
+    const playedCaps = lineCaps(fens[i], [m.uci].concat(reply ? reply.uci : []), white), bestCaps = best ? lineCaps(fens[i], best.uci, white) : { won: [], lost: [] };
     const sMate = mateIn(next.score), forMe = sMate && ((next.score.mate > 0) === white);
     const bF = best ? facts(fens[i], best.uci[0], phase[i]) : {};
     const rF = reply ? facts(fens[i + 1], reply.uci[0], phase[i + 1] || phase[i]) : {};
@@ -284,8 +306,8 @@
       if (!forMe && prevCap && balBefore < prevBal && F.capture) r.push(net >= 1 ? `wins the material back, and then some` : "takes back what was just lost");
       else if (swing >= 2 && !forMe) {
         const myCp = "cp" in next.score ? (white ? next.score.cp : -next.score.cp) : 999;
-        r.push(`wins ${amt(swing)}${myCp < 100 ? `, but ${opp} gets some play in return` : ""}`);
-      } else if (F.capture && swing >= 0 && !forMe) r.push(prevCap && m.uci.slice(2, 4) === moves[i - 1].uci.slice(2, 4) ? `takes back the ${F.capture.split(" on ")[0]}` : `takes the ${F.capture.split(" on ")[0]}`);
+        r.push(`wins ${mark(amt(swing), playedCaps.won)}${myCp < 100 ? `, but ${opp} gets some play in return` : ""}`);
+      } else if (F.capture && swing >= 0 && !forMe) r.push(prevCap && m.uci.slice(2, 4) === moves[i - 1].uci.slice(2, 4) ? `takes back ${mark(`the ${F.capture.split(" on ")[0]}`, [sqOf(F.capture)])}` : `takes ${mark(`the ${F.capture.split(" on ")[0]}`, [sqOf(F.capture)])}`);
       r.push(...goodReasons(F).filter(x => !(F.capture && x.startsWith("gives check"))));
       const parts = [];
       if (o.cls === "great" && p.lines[1]) {
@@ -312,18 +334,18 @@
     if (sMate && !forMe) wrong = `Careful! This lets ${opp} force checkmate in ${sMate}`;
     else if (qTrade && o.w_before >= 65) wrong = `Trading queens here lets ${opp} off the hook — ${side}'s attack fizzles out${swing <= -1 ? ", and a pawn goes too" : ""}`;
     else if (swing <= -2 && bestSwing > swing) {
-      if (F.hangsSelf && rF.capture && reply.uci[0].slice(2, 4) === m.uci.slice(2, 4)) wrong = `Oops! Nothing protects the ${PN[m.piece]} on ${m.uci.slice(2, 4)}, so ${reply.san[0]} just takes it`;
-      else if (rF.fork) wrong = `This allows ${reply.san[0]}, a fork that hits two pieces at once`;
-      else if (rF.pin) wrong = `This allows ${reply.san[0]}, which pins the ${rF.pin.pinned.replace(/ on .*/, "")}`;
-      else wrong = `This loses ${amt(-swing)}`;
+      if (F.hangsSelf && rF.capture && reply.uci[0].slice(2, 4) === m.uci.slice(2, 4)) wrong = `Oops! Nothing protects ${mark(`the ${PN[m.piece]} on ${m.uci.slice(2, 4)}`, [m.uci.slice(2, 4)])}, so ${reply.san[0]} just takes it`;
+      else if (rF.fork) wrong = `This allows ${reply.san[0]}, a fork that hits ${mark("two pieces", rF.fork.map(sqOf))} at once`;
+      else if (rF.pin) wrong = `This allows ${reply.san[0]}, which pins ${mark(`the ${rF.pin.pinned.replace(/ on .*/, "")}`, [sqOf(rF.pin.pinned)])}`;
+      else wrong = `This loses ${mark(amt(-swing), playedCaps.lost)}`;
     }
-    else if (swing <= -1 && bestSwing > swing) wrong = "This gives away a pawn";
-    else if (rF.fork) wrong = `This allows ${reply.san[0]}, a fork that hits two pieces at once`;
-    else if (rF.pin) wrong = `This allows ${reply.san[0]}, which pins the ${rF.pin.pinned.replace(/ on .*/, "")}`;
+    else if (swing <= -1 && bestSwing > swing) wrong = `This gives away ${mark("a pawn", playedCaps.lost)}`;
+    else if (rF.fork) wrong = `This allows ${reply.san[0]}, a fork that hits ${mark("two pieces", rF.fork.map(sqOf))} at once`;
+    else if (rF.pin) wrong = `This allows ${reply.san[0]}, which pins ${mark(`the ${rF.pin.pinned.replace(/ on .*/, "")}`, [sqOf(rF.pin.pinned)])}`;
     else if (F.kingMove) wrong = "The king wanders out instead of the other pieces getting to work";
-    else if (bestSwing - swing >= 2) wrong = `This misses a chance to win ${amt(bestSwing - swing)}`;
+    else if (bestSwing - swing >= 2) wrong = `This misses a chance to win ${mark(amt(bestSwing - swing), bestCaps.won)}`;
     else if (F.capture && o.w_before - o.w_after > 10) wrong = `Grabbing this lets ${opp} breathe again`;
-    else if (reply) wrong = `This gives ${opp} a free move to play ${reply.san[0]}${rF.attacks ? `, going after the ${rF.attacks.replace(/ on .*/, "")}` : ""}`;
+    else if (reply) wrong = `This gives ${opp} a free move to play ${reply.san[0]}${rF.attacks ? `, going after ${mark(`the ${rF.attacks.replace(/ on .*/, "")}`, [sqOf(rF.attacks)])}` : ""}`;
     let better = "";
     const bm = mateIn(best.score);
     if (bm && (best.score.mate > 0) === white) better = bm === 1 ? `${best.san[0]} was checkmate right away!` : `${best.san[0]} would have forced checkmate in ${bm}`;
@@ -331,7 +353,7 @@
     else {
       const br = goodReasons(bF);
       if (wrong.startsWith("This misses a chance")) better = `${best.san[0]} was the way to do it`;
-      else if (bestSwing >= 2 && bestSwing > swing) better = `Better was ${best.san[0]}, which wins ${amt(bestSwing)}`;
+      else if (bestSwing >= 2 && bestSwing > swing) better = `Better was ${best.san[0]}, which wins ${mark(amt(bestSwing), bestCaps.won)}`;
       else if (br.length) better = `Better was ${best.san[0]} — it ${br[0]}`;
       else better = `Better was ${best.san[0]}`;
     }
@@ -345,6 +367,7 @@
   // why a (best) move works, in plain words: "It forks the knight and the rook…"
   function whyBest(fen, ucis) {
     try {
+      MKS = [];
       const c = new Chess(fen), white = c.turn() === "w";
       const F = facts(fen, ucis[0], "middlegame");
       if (F.mate) return "It's checkmate!";
@@ -353,7 +376,7 @@
       if (gain >= 2) r.push(`wins ${amt(gain)}`);
       else if (F.capture) r.push(`takes the ${F.capture.split(" on ")[0]}`);
       r.push(...goodReasons(F));
-      return r.length ? `It ${r.slice(0, 2).join(", and ")}.` : "";
+      return r.length ? unmark(`It ${r.slice(0, 2).join(", and ")}.`).text : "";
     } catch (e) { return ""; }
   }
 
@@ -366,7 +389,7 @@
       const P = D.fens.map((f, i) => { const cc = new Chess(f); return { fen: f, score: D.evals[i].raw, legal: cc.game_over() ? 0 : cc.moves().length,
         lines: (D.lines[i] || []).map(l => ({ score: parseEval(l.eval, l.score), uci: l.uci || [], san: l.san || [] })) }; });
       const ctx = { moves, P, out: D.moves, OP: D.openings, phase: D.phase, fens: D.fens };
-      D.moves.forEach((o, i) => { try { o.why = explainMove(i, ctx); } catch (e) { } });
+      D.moves.forEach((o, i) => { try { const u = unmark(explainMove(i, ctx)); o.why = u.text; o.marks = u.marks; } catch (e) { } });
     } catch (e) { }
     return D;
   }
@@ -486,7 +509,7 @@
     const phases = {};
     for (const ph of ["opening", "middlegame", "endgame"]) phases[ph] = [true, false].map(w => agg(out.filter((o, i) => o.white === w && phase[i] === ph).map(o => o.acc)));
     const ctx = { moves, P, out, OP, phase, fens };
-    out.forEach((o, i) => { try { o.why = explainMove(i, ctx); } catch (e) { o.why = ""; } });
+    out.forEach((o, i) => { try { const u = unmark(explainMove(i, ctx)); o.why = u.text; o.marks = u.marks; } catch (e) { o.why = ""; } });
     const lines = P.map(p => p.lines.map(l => ({ eval: fmt(l.score), score: l.score, san: l.san, uci: l.uci })));
     return {
       v: 2, headers, start: fens[0], fens, pgn: game.pgn, clocks: game.clocks,

@@ -15,9 +15,12 @@
      STOCKFISH       engine command: a binary, or a .js engine run with node (default "stockfish")
      ENGINES         engines to run side by side                 (default: CPU count, at most 4)
      MOCK_GAMES      path to a JSON file shaped like a chess.com archive, for offline testing
+     WATCH           1 = keep running: check chess.com every POLL_SECONDS and save each new review right away
+     POLL_SECONDS    how often the watcher checks for new games  (default 240)
+     WATCH_MINUTES   how long one watcher runs before starting its replacement (default 340; GitHub stops jobs at 6 h)
 */
 "use strict";
-const fs = require("fs"), path = require("path"), os = require("os"), { spawn } = require("child_process");
+const fs = require("fs"), path = require("path"), os = require("os"), { spawn, execSync } = require("child_process");
 
 const ROOT = path.resolve(__dirname, "..");
 const FRONT = path.join(ROOT, "frontend"), OUT = path.join(FRONT, "reviews");
@@ -112,10 +115,21 @@ function writeIndex(idx) {
   fs.writeFileSync(tmp, JSON.stringify(idx)); fs.renameSync(tmp, path.join(OUT, "index.json"));
 }
 
-(async () => {
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let POOL = null, DB = null;
+async function engines() {
+  if (POOL) return POOL;
+  DB = JSON.parse(fs.readFileSync(path.join(FRONT, "data/openings.json"), "utf8"));
+  POOL = [];
+  for (let k = 0; k < ENGINES; k++) { const e = new UciEngine(); await e.init(); POOL.push(e); }
+  log(`${POOL[0].name} × ${POOL.length}, depth ${DEPTH}`);
+  return POOL;
+}
+
+// one check: find games we haven't analyzed yet and analyze them, newest first
+async function pass(sinceSec, deadline) {
   fs.mkdirSync(OUT, { recursive: true });
   const idx = readIndex(), done = new Set(idx.games.map(g => g.id));
-  const sinceSec = Math.floor(Date.now() / 1000) - DAYS * 86400;
   const all = await recentGames(sinceSec);
   const todo = all
     .filter(g => (g.rules || "chess") === "chess" && g.pgn && (g.end_time || 0) >= sinceSec)
@@ -123,17 +137,12 @@ function writeIndex(idx) {
     .map(g => ({ ...g, id: String(g.uuid || (g.url || "").split("/").pop()) }))
     .filter(g => !done.has(g.id))
     .sort((a, b) => b.end_time - a.end_time); // newest first, so your latest game is always ready first
-  log(`${USER}: ${all.length} games in the window, ${idx.games.length} already analyzed, ${todo.length} to do`);
-  if (!todo.length) { if (!fs.existsSync(path.join(OUT, "index.json"))) writeIndex(idx); return; }
-
-  const DB = JSON.parse(fs.readFileSync(path.join(FRONT, "data/openings.json"), "utf8"));
-  const pool = [];
-  for (let k = 0; k < ENGINES; k++) { const e = new UciEngine(); await e.init(); pool.push(e); }
-  log(`${pool[0].name} × ${pool.length}, depth ${DEPTH}`);
-
+  if (!todo.length) { if (!fs.existsSync(path.join(OUT, "index.json"))) writeIndex(idx); return 0; }
+  log(`${USER}: ${todo.length} new game${todo.length === 1 ? "" : "s"} (${idx.games.length} already analyzed)`);
+  const pool = await engines();
   let n = 0;
   for (const g of todo) {
-    if (Date.now() - t0 > MAX_MS) { log(`time's up for this run; ${todo.length - n} games left for the next one`); break; }
+    if (Date.now() > deadline) { log(`out of time; ${todo.length - n} left for the next run`); break; }
     const ts = Date.now();
     try {
       const game = Analyzer.parseGame(g.pgn);
@@ -146,12 +155,59 @@ function writeIndex(idx) {
         heroColor: hero, white: g.white.username, black: g.black.username, whiteElo: g.white.rating, blackElo: g.black.rating, summary, puzzles });
       writeIndex(idx); n++;
       log(`✓ ${g.white.username} vs ${g.black.username} (${game.moves.length} plies) in ${((Date.now() - ts) / 1000).toFixed(0)}s · accuracy ${D.accuracy.join(" / ")}`);
+      save(`Review ${g.white.username} vs ${g.black.username}`); // publish each game as soon as it's done
     } catch (e) {
       log(`✗ ${g.url}: ${e.message}`);
       idx.games.push({ id: g.id, end: g.end_time, url: g.url || "", failed: String(e.message).slice(0, 200) }); writeIndex(idx);
     }
   }
-  pool.forEach(e => e.kill());
-  log(`done: ${n} new review${n === 1 ? "" : "s"}`);
-  setTimeout(() => process.exit(0), 500);
-})().catch(e => { console.error(e); process.exit(1); });
+  return n;
+}
+
+// commit and push the reviews (on GitHub only)
+function save(msg) {
+  if (!process.env.GITHUB_ACTIONS) return;
+  try {
+    execSync(`git add frontend/reviews && (git diff --cached --quiet || (git commit -q -m ${JSON.stringify(msg)} && (git pull -q --rebase && git push -q || (sleep 3 && git pull -q --rebase && git push -q))))`, { stdio: "inherit", shell: "/bin/bash" });
+  } catch (e) { log("couldn't push this time; it goes with the next one"); }
+}
+
+// other runs of this workflow that are going right now (GitHub only)
+const ME = +(process.env.GITHUB_RUN_ID || 0), EVENT = process.env.GITHUB_EVENT_NAME || "";
+function otherRuns() {
+  if (!process.env.GITHUB_ACTIONS) return [];
+  try { return JSON.parse(execSync("gh run list --workflow analyze.yml --status in_progress --json databaseId,event --limit 20", { encoding: "utf8" })).filter(r => r.databaseId !== ME); }
+  catch (e) { return []; }
+}
+// a newer run started by a code change or by hand takes over; the 30-minute safety-net runs never do
+const supersededBy = () => otherRuns().find(r => r.databaseId > ME && r.event !== "schedule");
+
+(async () => {
+  const start = Date.now(), WATCH = process.env.WATCH === "1";
+  const POLL = +(process.env.POLL_SECONDS || 240) * 1000;
+  const deadline = start + (WATCH ? +(process.env.WATCH_MINUTES || 340) * 60e3 : MAX_MS);
+  if (WATCH) {
+    if (EVENT === "schedule" && otherRuns().length) { log("The watcher is already running. Nothing to do."); return; }
+    for (let k = 0; k < 24 && otherRuns().some(r => r.databaseId < ME); k++) { if (k === 0) log("waiting for the previous watcher to hand over"); await sleep(15000); }
+  }
+  // first check looks back BACKFILL_DAYS, so anything missed while nothing was running gets picked up
+  let n = await pass(Math.floor(Date.now() / 1000) - DAYS * 86400, deadline);
+  if (!WATCH) { log(`done: ${n} new review${n === 1 ? "" : "s"}`); shutdown(0); return; }
+  log(`watching ${USER}: checking chess.com every ${POLL / 1000}s`);
+  while (Date.now() + POLL < deadline) {
+    for (let waited = 0; waited < POLL; waited += 60000) {
+      await sleep(Math.min(60000, POLL - waited));
+      const s = supersededBy(); if (s) { log(`a newer run (${s.databaseId}) took over`); shutdown(0); return; }
+    }
+    try { await pass(Math.floor(Date.now() / 1000) - 2 * 86400, deadline); }
+    catch (e) { log("check failed, trying again next time:", e.message); }
+  }
+  // GitHub ends jobs at 6 hours, so start the next watcher before this one stops
+  if (process.env.GITHUB_ACTIONS) {
+    try { execSync("gh workflow run analyze.yml --ref main", { stdio: "inherit" }); log("started the next watcher"); }
+    catch (e) { log("couldn't start the next watcher; the 30-minute safety net will"); }
+  }
+  shutdown(0);
+})().catch(e => { console.error(e); shutdown(1); });
+
+function shutdown(code) { if (POOL) POOL.forEach(e => e.kill()); setTimeout(() => process.exit(code), 500); }

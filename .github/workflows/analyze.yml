@@ -45,6 +45,7 @@ jobs:
           BIN=""
           ok() { [ -n "$1" ] && [ -x "$1" ] && timeout 15 sh -c "printf 'uci\nquit\n' | '$1'" | grep -q uciok; }
           # Ubuntu's packaged Stockfish first (quick and reliable); the newest official build if that fails
+          timeout 120 sudo apt-get update -qq -o DPkg::Lock::Timeout=60 >/dev/null 2>&1
           if timeout 180 sudo apt-get install -y -qq -o DPkg::Lock::Timeout=60 stockfish >/dev/null 2>&1; then
             BIN=$(command -v stockfish || echo /usr/games/stockfish)
           fi

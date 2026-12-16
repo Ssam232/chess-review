@@ -391,9 +391,15 @@ html.layout-phone .right{border-top:6px solid #1f1e1c}
 /* move links in the coach's text, and the way back */
 .app:not(.mode-puzzles):not(.mode-learn) .mvref{cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px;border-radius:4px;transition:background .15s}
 .app:not(.mode-puzzles):not(.mode-learn) .mvref:hover{background:rgba(129,182,76,.16)}.mvref:focus-visible{outline:2px solid #81b64c;outline-offset:1px}
-li.mvref{text-decoration:none;list-style:none;padding:5px 6px;margin:0 -6px}li.mvref b{text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px}
+.app:not(.mode-puzzles):not(.mode-learn) li.mvref{text-decoration:none;list-style:none;padding:5px 6px;margin:0 -6px}.app:not(.mode-puzzles):not(.mode-learn) li.mvref b{text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px}
 .st-meta{font-size:13px;color:#6b6966;margin-bottom:4px}.st-sub{font-size:12px;font-weight:800;color:#6b6966;margin:8px 0 2px;text-transform:uppercase;letter-spacing:.05em}
 .st-list{margin:0;padding:0}
+html:not(.layout-phone) .right .coach{flex:none}
+/* short desktop windows: the panel scrolls as one, the report keeps a usable height and the buttons stay in reach */
+html.layout-desktop .right{overflow-y:auto;overscroll-behavior:contain}
+html.layout-desktop .right>.scroll{flex:1 1 260px;min-height:260px}
+html.layout-desktop .right>.nav{position:sticky;bottom:0;z-index:6}
+html:not(.layout-phone) .right .coach .bubble{max-height:clamp(140px,32vh,300px);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
 #backRow{position:relative;height:0;z-index:7}#backRow[hidden]{display:none}
 #backBtn{position:absolute;right:8px;bottom:5px;display:inline-flex;align-items:center;gap:7px;background:#3c3a37;color:#fff;border:0;border-radius:999px;padding:8px 15px;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35);animation:fx-in .2s ease-out both;transition:background .15s,transform .12s}
 #backBtn:hover{background:#4a4844}#backBtn:active{transform:scale(.96)}#backBtn svg{width:16px;height:16px}
@@ -1059,7 +1065,8 @@ function startHTML(A){
   const meta=[tcLabel(),H.Date&&H.Date!=="????.??.??"?esc(H.Date):""].filter(Boolean).join(" · ");
   const look=A.work.concat(A.well.filter(x=>typeof x!=="string")).sort((a,b)=>a.ply-b.ply);
   return `<div class="st-meta"><b>${esc(H.White)}</b> vs <b>${esc(H.Black)}</b>${meta?" · "+meta:""}</div>`
-    +hz(`<div class="as-head">${esc(A.head)}</div><div class="why">${esc(A.story.join(" "))}</div>`
+    // the full story is in the Report tab on bigger screens, so the bubble keeps to the headline and the moves
+    +hz(`<div class="as-head">${esc(A.head)}</div>${window.PLATFORM&&PLATFORM.isPhone?`<div class="why">${esc(A.story.join(" "))}</div>`:""}`
     +(look.length?`<div class="st-sub">Moves worth a look</div><ul class="st-list">${look.map(x=>`<li class="mvref" data-p="${x.ply}" role="link" tabindex="0"><b>${esc(x.label)}</b> ${esc((x.text||"").split(/(?<=[.!?])\s/)[0])}</li>`).join("")}</ul>`:""))
     +`<div class="bestline">Tap a move to jump to it · press ▶ to go move by move</div>`;
 }
@@ -1455,7 +1462,7 @@ document.addEventListener("dragover",e=>{e.preventDefault()});
 document.addEventListener("drop",async e=>{e.preventDefault();const f=e.dataTransfer.files[0];const txt=f?await f.text():e.dataTransfer.getData("text");if(txt){openImport(txt)}});
 // paste a PGN anywhere on the page (outside inputs) opens the importer
 document.addEventListener("paste",e=>{if(e.target.matches("input,textarea"))return;const txt=(e.clipboardData||window.clipboardData).getData("text");if(txt&&/\d\.\s*[a-hNBRQKO]/.test(txt)){e.preventDefault();openImport(txt);autoStartIfValid()}});
-document.getElementById("depthIn").innerHTML=DEPTHS.map(x=>`<option value="${x.d}">${x.label} · depth ${x.d}${x.d===18?" (recommended)":""}</option>`).join("");
+document.getElementById("depthIn").innerHTML=DEPTHS.map(x=>`<option value="${x.d}">${x.label} · depth ${x.d}${x.d===18?" (recommended)":""}</option>`).join("");document.getElementById("depthIn").value="18";
 
 FX.tilt(".ls-card",4);
 

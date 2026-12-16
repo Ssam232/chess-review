@@ -93,6 +93,8 @@
     const list = [], seen = new Set(), key = f => f.split(" ").slice(0, 4).join(" ");
     const add = p => { if (seen.has(key(p.fen))) return; seen.add(key(p.fen)); list.push(p); };
     for (const x of libEntries()) Shared.gamePuzzles(x.D, HERO).forEach(add);
+    // moves you took back in coached games: exactly the positions you got wrong
+    try { (JSON.parse(localStorage.getItem("gr-pzx") || "[]")).forEach(add); } catch (e) { }
     // puzzles from games analyzed in the background (Streamlit app), newest games first
     for (const g of (window.serverGames ? serverGames() : [])) (g.puzzles || []).forEach(add);
     for (const d of T.drills) { if (seen.has(key(d.fen))) continue; seen.add(key(d.fen));
@@ -401,9 +403,11 @@
     const LES = id => T.lessons.find(l => l.id === id), lesDone = id => { try { const d = JSON.parse(localStorage.getItem("gr-lessons") || "{}"); return d[id] ? Object.keys(d[id]).length || 1 : 0; } catch (e) { return 0; } };
     const opRec = (id, why, tag) => { const l = LES(id); if (l) rec("les-" + id, { tag, t: `${l.title} (${l.side === "w" ? "as White" : "as Black"})`, e: why, go: lesDone(id) ? "Review lesson" : "Open lesson", act: () => window.openLessonById(id) }); };
     const topW = Object.entries(wFirst).sort((a, b) => b[1].length - a[1].length)[0];
-    if (topW) { const [mv, L] = topW, s = scoreOf(L); const id = mv === "e4" ? "italian" : "london";
+    if (topW) { const [mv, L] = topW, s = scoreOf(L); const id = lessonFor("w", mv);
       opRec(id, s < .5 || weakPhase === "opening" ? `You open with ${sanWords(mv).replace(/^pawn to /, "the ")} pawn in ${L.length} games but score ${pct(s, 1)}%. This gives you a plan you can play half asleep.` : `Your White games score ${pct(s, 1)}% already. Lock in the plan so it stays automatic.`, s < .5 || weakPhase === "opening" ? "Fix" : "Reinforce"); }
-    for (const [mv, id] of [["e4", "caro"], ["d4", "slav"]]) { const L = bVs[mv]; if (L && L.length >= 2) { const s = scoreOf(L); opRec(id, s < .5 ? `Against ${sanWords(mv).replace(/^pawn to /, "")} you score ${pct(s, 1)}% over ${L.length} games. A solid answer that's easy to remember.` : `Against ${sanWords(mv).replace(/^pawn to /, "")} you score ${pct(s, 1)}%. Keep the setup sharp.`, s < .5 ? "Fix" : "Reinforce"); } }
+    for (const mv of ["e4", "d4"]) { const L = bVs[mv]; if (L && L.length >= 2) {
+      const rep = {}; L.forEach(g => { const r = firstMoves(g.pgn)[1]; if (r) rep[r] = (rep[r] || 0) + 1; });
+      const id = lessonFor("b", mv, (Object.entries(rep).sort((a, b) => b[1] - a[1])[0] || [])[0]); const s = scoreOf(L); opRec(id, s < .5 ? `Against ${sanWords(mv).replace(/^pawn to /, "")} you score ${pct(s, 1)}% over ${L.length} games. A solid answer that's easy to remember.` : `Against ${sanWords(mv).replace(/^pawn to /, "")} you score ${pct(s, 1)}%. Keep the setup sharp.`, s < .5 ? "Fix" : "Reinforce"); } }
     if (themes.some(t => t.k === "mateAllowed")) opRec("earlyqueen", "You've been caught by early queen attacks. Here's the calm way to shut them down.", "Fix");
     // a coached game with your weaker colour
     const weakSide = scW != null && scB != null ? (scW < scB ? "w" : "b") : "w";
@@ -437,6 +441,38 @@
     else if (g.pgn) { try { runAnalysis(Analyzer.parseGame(g.pgn), 18); return; } catch (e) { } }
     if (ply) setTimeout(() => { tab("M"); go(ply); }, 60);
   }
+  // which lesson matches what you actually play
+  function lessonFor(side, first, reply) {
+    if (side === "w") return first === "e4" ? (Math.random() < .5 ? "italian" : "scotch") : first === "d4" ? "qgambit" : "london";
+    if (first === "e4") return reply === "c6" ? "caro" : reply === "d5" ? "scandi" : reply === "e5" ? "twoknights" : "caro";
+    if (first === "d4") return reply === "Nf6" || reply === "g6" ? "kid" : "slav";
+    return "kid";
+  }
+  const pzFix = p => p.src === "fix", pzMate = p => p.src === "mate" || p.theme === "Checkmate patterns", pzWin = p => p.src === "punish" || p.theme === "Win material";
+  function themeAction(k) {
+    if (["hung", "pawn"].includes(k)) return { go: "Redo my mistakes", act: () => window.practiceFocus("Your mistakes", pzFix) };
+    if (["missedMate", "mateAllowed"].includes(k)) return { go: "Practice checkmates", act: () => window.practiceFocus("Checkmates", pzMate) };
+    if (["missedWin", "tactic", "queenTrade"].includes(k)) return { go: "Practice winning material", act: () => window.practiceFocus("Win material", pzWin) };
+    return null;
+  }
+  window.coachNextSteps = D => {
+    const C = D.meta.coached, me = C.side === "w" ? 0 : 1, out = [], meW = C.side === "w";
+    if (C.undos) out.push({ t: `Replay the ${C.undos} move${C.undos === 1 ? "" : "s"} you took back.`, e: "They're in your puzzle deck now, so you'll see them again until they stick.", go: "Practice them", act: () => window.practiceFocus("Coached-game mistakes", p => String(p.id).startsWith("cg:")) });
+    const bad = D.moves.filter(m => m.white === meW && ["mistake", "blunder", "miss"].includes(m.cls));
+    const counts = {}; for (const m of bad) { const t = THEMES.find(t => t.test(m.why || "", m.cls)); if (t && t.k !== "tempo") counts[t.k] = (counts[t.k] || 0) + 1; }
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1])[0];
+    if (top) { const t = THEMES.find(x => x.k === top[0]), a = themeAction(top[0]); out.push({ t: t.label + ".", e: t.tip, go: a && a.go, act: a && a.act }); }
+    const op = D.phases && D.phases.opening ? D.phases.opening[me] : null, mid = D.phases && D.phases.middlegame ? D.phases.middlegame[me] : null;
+    const fm = D.moves.slice(0, 2).map(m => m.san);
+    if (op != null && (op < 75 || (mid != null && op < mid - 8))) { const id = lessonFor(C.side, fm[0], fm[1]), l = T.lessons.find(x => x.id === id);
+      if (l) out.push({ t: `Tighten up your opening.`, e: `${Math.round(op)}% accuracy in the opening. The ${l.title} lesson gives you a setup to rely on.`, go: "Open lesson", act: () => window.openLessonById(id) }); }
+    const k = LEVELS.findIndex(l => l.k === C.levelKey), acc = D.accuracy[me];
+    if (C.kind === "practice") {
+      if (C.outcome === "win" && k < LEVELS.length - 1 && (C.undos || 0) + (C.hints || 0) <= 3) out.push({ t: `Move up to ${LEVELS[k + 1].name}.`, e: `You won on ${LEVELS[k].name} with ${acc}% accuracy${C.undos || C.hints ? " and little help" : " and no help"}.`, go: `Play ${LEVELS[k + 1].name}`, act: () => { setMode("play"); startPlay(C.side, "practice", LEVELS[k + 1].k); } });
+      else out.push({ t: C.outcome === "win" ? `Win again on ${C.level} with fewer undos and hints.` : `Have another go on ${C.level}.`, e: C.outcome === "win" ? `Aim for ${Math.max(0, (C.undos || 0) + (C.hints || 0) - 2)} or fewer this time.` : "Take your time on each move, and check what Stockfish is threatening before you play.", go: "Play again", act: () => { setMode("play"); startPlay(C.side, "practice", C.levelKey); } });
+    } else out.push({ t: "Try it without the coach.", e: "Play a practice game on Club level and use hints only when you're stuck.", go: "Practice game", act: () => { setMode("play"); startPlay(C.side, "practice", "club"); } });
+    return out.slice(0, 4);
+  };
   window.practiceFocus = (label, test) => { PZ.focus = { label, test }; PZ.filter = "focus"; PZ.skipped.clear(); setMode("puzzles"); };
   window.openLessonById = id => { const l = T.lessons.find(x => x.id === id); setMode("learn"); if (l) openLesson(l); };
 
@@ -451,7 +487,7 @@
     { k: "expert", name: "Expert", elo: "~2200", o: { elo: 2200, depth: 18, movetime: 1200 } },
     { k: "max", name: "Maximum", elo: "full strength", o: null }];
   const levelOf = k => LEVELS.find(l => l.k === k) || LEVELS[5];
-  const plSave = () => { try { if (PL) localStorage.setItem(PLKEY, JSON.stringify({ kind: PL.kind, level: PL.level, hints: PL.hints, cls: PL.cls, side: PL.side, ucis: PL.ucis, P: PL.P, over: PL.over, result: PL.result, quiz: PL.quiz, feed: PL.feed.slice(-6) })); else localStorage.removeItem(PLKEY); } catch (e) { } };
+  const plSave = () => { try { if (PL) localStorage.setItem(PLKEY, JSON.stringify({ undos: PL.undos || 0, kind: PL.kind, level: PL.level, hints: PL.hints, cls: PL.cls, side: PL.side, ucis: PL.ucis, P: PL.P, over: PL.over, result: PL.result, quiz: PL.quiz, feed: PL.feed.slice(-6) })); else localStorage.removeItem(PLKEY); } catch (e) { } };
   const plLoad = () => { try { return JSON.parse(localStorage.getItem(PLKEY) || "null"); } catch (e) { return null; } };
   async function plEngine() { if (!PLENG) PLENG = new SFEngine(64); await PLENG.init(); return PLENG; }
   function plFens() { const c = new Chess(), f = [c.fen()]; for (const u of PL.ucis) { c.move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || "q" }); f.push(c.fen()); } return f; }
@@ -656,6 +692,7 @@
     txt += followed ? `You played the coach's move.` : `${markedWhy({ why: m.why || "", marks })}`;
     PL.feed.push(txt); plSave();
     drawBoard(fens[i + 1], u, m.cls, null, null); PL.lastMarks = followed ? [] : marks; if (!followed) drawMarks({ marks });
+    if (plChess().game_over()) { say(txt); setTimeout(() => { if (tk === plToken) plStep(); }, 700); return; }
     if (["mistake", "blunder", "miss"].includes(m.cls) && !PL.over) {
       if (m.cls === "blunder") shake();
       say(`${txt}<div class="pl-choice"><button class="green" id="plRetry">↶ ${PL.kind === "practice" ? "Undo" : "Take it back"} and try again</button><button id="plKeep">Keep playing</button></div>`);
@@ -667,6 +704,7 @@
   }
   // ---- Stockfish's turn: it plays its best move and the coach explains the idea
   async function plEngineTurn(i) {
+    if (plChess().game_over()) return plStep();
     const tk = plToken; let P;
     say(`${recentFeed(true).replace(/(<div class="pl-sep"><\/div>)$/, "") + (PL.feed.length ? `<div class="pl-sep"></div>` : "")}<span class="fx-shimmer">Stockfish is thinking…</span>`);
     const lv = PL.kind === "practice" ? levelOf(PL.level) : null;
@@ -692,6 +730,18 @@
     const yourTurnAt = k => (k % 2 === 0) === (PL.side === "w");
     n--; while (n > 0 && !yourTurnAt(n)) n--;
     if (!yourTurnAt(n)) return;
+    PL.undos = (PL.undos || 0) + 1;
+    try { // the move you took back becomes a puzzle
+      const fen = plFens()[n], Pn = PL.P[n], played = PL.ucis[n];
+      if (Pn && Pn.lines && Pn.lines[0] && Pn.lines[0].uci[0] && Pn.lines[0].uci[0].slice(0, 4) !== played.slice(0, 4)) {
+        const wtm = fen.split(" ")[1] === "w", L = Pn.lines[0], san = new Chess(fen).move({ from: played.slice(0, 2), to: played.slice(2, 4), promotion: played[4] || "q" }).san;
+        const pz = { id: "cg:" + fen.split(" ").slice(0, 4).join(" "), src: "fix", game: "a coached game", fen, side: wtm ? "w" : "b", best: L.uci[0], line: L.uci, lineSan: L.san,
+          score: pov(L.score, wtm), alts: Pn.lines.map(l => ({ uci: l.uci[0], score: pov(l.score, wtm) })), prompt: `In a coached game you played ${san} here and took it back. Find the best move.`,
+          title: "Fix your mistake", theme: "From your games", strict: false, date: new Date().toISOString().slice(0, 10) };
+        const X = JSON.parse(localStorage.getItem("gr-pzx") || "[]").filter(p => p.id !== pz.id); X.unshift(pz); localStorage.setItem("gr-pzx", JSON.stringify(X.slice(0, 200)));
+        if (window.resetPuzzles) resetPuzzles();
+      }
+    } catch (e) { }
     PL.ucis = PL.ucis.slice(0, n); PL.P = PL.P.slice(0, n + 1); PL.feed.push(`<i>Took back. Let's look at it again.</i>`); if (PL.cls) for (const k in PL.cls) if (+k >= n) delete PL.cls[k];
     plSave(); plRender(); plStep();
   }
@@ -699,13 +749,20 @@
     plToken++; INPUT = null; svg.classList.remove("inputting");
     PL.over = true; PL.result = result; PL.how = how; plSave();
     const me = PL.side === "w" ? "1-0" : "0-1", outcome = result === "1/2-1/2" ? "draw" : result === me ? "win" : "loss";
-    say(`<b>${esc(how)}.</b> ${outcome === "win" ? "You beat Stockfish at full strength!" : outcome === "draw" ? "A draw against the strongest engine. That's a real result." : "Stockfish wins this one, as it does against everyone."} <span class="fx-shimmer">Putting your review together…</span>`);
+    say(`<b>${esc(how)}.</b> ${PL.undos ? `${PL.undos} undo${PL.undos === 1 ? "" : "s"}. ` : ""}${outcome === "win" ? `You beat Stockfish${PL.kind === "practice" ? ` on ${levelOf(PL.level).name}` : " at full strength"}!` : outcome === "draw" ? (PL.kind === "practice" ? "A draw. Solid." : "A draw against the strongest engine. That's a real result.") : "Stockfish wins this one."} <span class="fx-shimmer">Opening your review…</span>`);
     if (outcome === "win" && FX.confetti) FX.confetti(document.getElementById("board"));
-    try { const D = await plReport(); PL.D = D; libAdd(D); try { logGame(D); } catch (e) { } plShowEnd(); } catch (e) { plShowEnd(); }
+    try {
+      const D = await plReport();
+      D.meta.coached = { kind: PL.kind || "guided", level: PL.kind === "practice" ? levelOf(PL.level).name : "Full strength", levelKey: PL.level, side: PL.side, undos: PL.undos || 0, hints: PL.hints || 0, asked: PL.quiz.asked, first: PL.quiz.first, outcome };
+      PL.D = D; libAdd(D); try { logGame(D); } catch (e) { } plSave();
+      // straight into the full review, starting with the debrief
+      setTimeout(() => { if (MODE === "play" && PL && PL.D === D) { setMode("review"); loadGame(D); } }, 1600);
+      plShowEnd();
+    } catch (e) { plShowEnd(); }
   }
   function plShowEnd() {
     const D = PL.D, s = PL.side === "w" ? 0 : 1, q = PL.quiz;
-    say(`<b>${esc(PL.how || "Game over")}.</b> ${D ? `Your accuracy: <b>${D.accuracy[s]}%</b>. ` : ""}${PL.kind === "practice" ? `Level: ${levelOf(PL.level).name}. Hints used: ${PL.hints || 0}.` : q.asked ? `You understood <b>${q.first} of ${q.asked}</b> coach moves on the first try.` : ""}
+    say(`<b>${esc(PL.how || "Game over")}.</b> ${D ? `Your accuracy: <b>${D.accuracy[s]}%</b>. ` : ""}${PL.undos ? `Undos: ${PL.undos}. ` : ""}${PL.kind === "practice" ? `Level: ${levelOf(PL.level).name}. Hints used: ${PL.hints || 0}.` : q.asked ? `You understood <b>${q.first} of ${q.asked}</b> coach moves on the first try.` : ""}
       <div class="pl-choice">${D ? `<button class="green" id="plOpen">Open the full review</button>` : ""}<button id="plAgain">Play again</button></div>`);
     const o = document.getElementById("plOpen"); if (o) o.onclick = () => { setMode("review"); loadGame(PL.D); };
     document.getElementById("plAgain").onclick = () => { const side = PL.side; startPlay(side, PL.kind, PL.level); };

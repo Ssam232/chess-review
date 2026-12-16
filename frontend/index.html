@@ -466,6 +466,11 @@ html.layout-phone #playPanel{padding:10px 12px 14px;overflow:visible}
 html.layout-phone #playPanel .pl-actions{position:sticky;bottom:calc(var(--tabh) + var(--safe));z-index:6;background:#262522;margin:0 -12px;padding:8px 12px}
 html.layout-phone #playPanel .pl-actions button{min-height:42px}
 html.layout-phone .app.mode-play.pl-setup .boardcol{display:none}
+.cg-panel{margin-top:10px}
+.cg-facts{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:6px}.cg-facts span{background:rgba(129,182,76,.14);color:#5d9948;border-radius:999px;padding:3px 9px;font-size:12px;font-weight:800}
+.summary .cg-facts span{color:#9fc87a}
+.cg-next{margin:4px 0 0;padding-left:18px;display:flex;flex-direction:column;gap:8px}.cg-next li{line-height:1.45}
+.cg-go{margin-left:4px;padding:4px 10px;font-size:12.5px;vertical-align:middle}
 /* move links in the coach's text, and the way back */
 .app:not(.mode-puzzles):not(.mode-learn):not(.mode-play):not(.mode-profile) .mvref{cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px;border-radius:4px;transition:background .15s}
 .app:not(.mode-puzzles):not(.mode-learn):not(.mode-play):not(.mode-profile) .mvref:hover{background:rgba(129,182,76,.16)}.mvref:focus-visible{outline:2px solid #81b64c;outline-offset:1px}
@@ -1152,8 +1157,19 @@ function startHTML(A){
     // the full story is in the Report tab on bigger screens, so the bubble keeps to the headline and the moves
     +hz(`<div class="as-head">${esc(A.head)}</div>${window.PLATFORM&&PLATFORM.isPhone?`<div class="why">${esc(A.story.join(" "))}</div>`:""}`
     +(look.length?`<div class="st-sub">Moves worth a look</div><ul class="st-list">${look.map(x=>`<li class="mvref" data-p="${x.ply}" role="link" tabindex="0"><b>${esc(x.label)}</b> ${esc((x.text||"").split(/(?<=[.!?])\s/)[0])}</li>`).join("")}</ul>`:""))
-    +`<div class="bestline">Tap a move to jump to it · press ▶ to go move by move</div>`;
+    +coachPanel()+`<div class="bestline">Tap a move to jump to it · press ▶ to go move by move</div>`;
 }
+// ---- coached games: what happened (undos, hints) and what to do next, each with a button
+let NEXT=[];
+function coachPanel(){
+  const C=D&&D.meta&&D.meta.coached;if(!C)return "";
+  NEXT=window.coachNextSteps?coachNextSteps(D):[];
+  const facts=[C.kind==="practice"?`Practice game vs Stockfish (${esc(C.level)})`:"Guided game vs full-strength Stockfish",
+    `${C.undos||0} undo${C.undos===1?"":"s"}`,C.kind==="practice"?`${C.hints||0} hint${C.hints===1?"":"s"}`:(C.asked?`${C.first}/${C.asked} "why" questions right first time`:"")].filter(Boolean);
+  return `<div class="cg-panel"><div class="cg-facts">${facts.map(f=>`<span>${f}</span>`).join("")}</div>
+    ${NEXT.length?`<div class="as-sub">Next steps</div><ol class="cg-next">${NEXT.map((x,k)=>`<li><b>${esc(x.t)}</b> ${esc(x.e)}${x.go?` <button class="green cg-go" data-nx="${k}">${esc(x.go)}</button>`:""}</li>`).join("")}</ol>`:""}</div>`;
+}
+document.addEventListener("click",e=>{const b=e.target.closest("[data-nx]");if(!b)return;e.stopPropagation();const x=NEXT[+b.dataset.nx];if(x&&x.act)x.act()});
 function assessHTML(A,compact){
   if(compact) return hz(`<div class="as-head">${esc(A.head)}</div><div class="why">${esc(A.story.slice(0,2).join(" "))}</div>`)+`<div class="bestline">Your full debrief is in the Report tab. Press <b>Start Review</b> to go move by move.</div>`;
   const item=x=>typeof x==="string"?`<li>${esc(x)}</li>`:`<li class="as-link" data-p="${x.ply}"><b>${esc(x.label)}</b> ${esc(x.text)}</li>`;
@@ -1161,7 +1177,7 @@ function assessHTML(A,compact){
     <div class="as-sub">How it went</div><p>${esc(A.story.join(" "))}</p>
     ${A.well.length?`<div class="as-sub good">What went well</div><ul>${A.well.map(item).join("")}</ul>`:""}
     ${A.work.length?`<div class="as-sub bad">What to work on</div><ul>${A.work.map(item).join("")}</ul>`:""}
-    <div class="as-tip"><b>For your next game:</b> ${esc(A.tip)}</div>
+    <div class="as-tip"><b>For your next game:</b> ${esc(A.tip)}</div>`)+coachPanel()+hz(`
     <div class="as-ai"><button class="ghostbtn" id="aiDebrief">Get the coach's take</button><span id="aiDebriefSt"></span></div><div id="aiDebriefOut" class="as-aiout" ${D.aiDebrief?"":"hidden"}>${D.aiDebrief?D.aiDebrief.split(/\n+/).filter(Boolean).map(p=>`<p>${esc(p)}</p>`).join(""):""}</div>
   </div>`);
 }

@@ -382,6 +382,30 @@
     } catch (e) { return { text: "", marks: [] }; }
   }
 
+  // every reason a move has, as plain text, for the "why is this the best move?" questions
+  function reasonsOf(fen, ucis) {
+    try {
+      MKS = [];
+      const c = new Chess(fen), white = c.turn() === "w";
+      const F = facts(fen, ucis[0], "middlegame");
+      if (F.mate) return ["delivers checkmate"];
+      const r = [], gain = settledBalance(fen, ucis, white) - balance(fen, white);
+      if (gain >= 2) r.push(`wins ${amt(gain)}`); else if (F.capture) r.push(`takes the ${F.capture.split(" on ")[0]}`);
+      r.push(...goodReasons(F));
+      return r.map(s => unmark(s).text);
+    } catch (e) { return []; }
+  }
+  // one position with the engine, in the shape buildReport expects
+  async function analyzePosition(eng, fen, depth, mpv, movetime) {
+    const c = new Chess(fen), wtm = c.turn() === "w";
+    if (c.game_over()) return { fen, over: true, score: c.in_checkmate() ? { mate: 0, winner: wtm ? "b" : "w" } : { cp: 0, over: true }, lines: [], legal: 0 };
+    const legal = c.moves().length;
+    const raw = await eng.analyze(fen, depth, Math.min(mpv, legal), movetime || 0);
+    const lines = raw.filter(l => l.uci && l.uci.length).map(l => { const ucis = l.uci.slice(0, 10); return { score: toWhite(l.score, wtm), uci: ucis, san: sanLine(fen, ucis) }; });
+    if (!lines.length) lines.push({ score: { cp: 0 }, uci: [], san: [] });
+    return { fen, lines, score: lines[0].score, legal };
+  }
+
   // re-run the coach on a saved review (so older reviews get the newest explanations)
   function reexplain(D) {
     try {
@@ -523,5 +547,5 @@
   }
   function isWhiteToMove(fen) { return fen.split(" ")[1] === "w"; }
 
-  root.Analyzer = { parseGame, analyzeGame, buildReport, reexplain, whyBest, whyBestM, fmt, winPct };
+  root.Analyzer = { parseGame, analyzeGame, buildReport, reexplain, whyBest, whyBestM, reasonsOf, analyzePosition, fmt, winPct };
 })(typeof globalThis !== "undefined" ? globalThis : this);

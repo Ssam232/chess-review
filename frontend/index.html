@@ -218,8 +218,9 @@ button:disabled{opacity:.45;cursor:not-allowed}
 .modebar{display:flex;gap:4px;padding:6px 10px;background:#262522;border-bottom:1px solid var(--line)}
 .modebar button{flex:1;background:none;color:#9b9a98;font-weight:700;padding:8px 6px;border-radius:6px;transition:background .15s,color .15s}
 .modebar button:hover{background:#2f2e2b;color:#ddd}.modebar button.on{background:#3c3a37;color:#fff;box-shadow:inset 0 -3px 0 #81b64c}
-.right.mode-puzzles>*:not(.head):not(.modebar):not(#puzzlePanel),.right.mode-learn>*:not(.head):not(.modebar):not(#learnPanel){display:none!important}
-.app.mode-puzzles .evalbar,.app.mode-learn .evalbar{visibility:hidden}
+.right.mode-puzzles>*:not(.head):not(.modebar):not(#puzzlePanel),.right.mode-learn>*:not(.head):not(.modebar):not(#learnPanel),.right.mode-profile>*:not(.head):not(.modebar):not(#profilePanel),.right.mode-play>*:not(.head):not(.modebar):not(#playPanel){display:none!important}
+.app.mode-puzzles .evalbar,.app.mode-learn .evalbar,.app.mode-profile .evalbar,.app.mode-play .evalbar{visibility:hidden}
+.right.mode-profile #profilePanel,.right.mode-play #playPanel{flex:1;min-height:0}
 .mpanel{flex:1;overflow:auto;padding:12px 14px}
 #board.inputting{cursor:pointer;touch-action:none}
 @keyframes shake{0%,100%{transform:translateX(0)}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(3px)}}
@@ -349,6 +350,8 @@ html.layout-phone #learnPanel .ls-idea{order:6}
 html.layout-phone #learnPanel .ls-box{order:7}
 /* Streamlit puts its own "Manage app" button over the bottom-right corner: the tabs make room beside it instead of losing board space under it */
 html.layout-phone.in-streamlit #tabbar{padding-right:138px}
+html.layout-phone.in-streamlit #tabbar button{font-size:10px;letter-spacing:-.02em}
+html.layout-phone #tabbar button svg{width:21px;height:21px}
 html.layout-phone .pg-head{position:sticky;top:-10px;background:#262522;z-index:2;padding:4px 0}
 html.layout-phone .toast{bottom:calc(var(--tabh) + var(--navh) + var(--safe) + 12px);max-width:90vw;text-align:center}
 /* --- phone (landscape): board left, panel right --- */
@@ -388,9 +391,83 @@ html.layout-phone .right{border-top:6px solid #1f1e1c}
 .hlm{background:color-mix(in srgb,var(--mc) 28%,transparent);box-shadow:inset 0 -2px 0 var(--mc);border-radius:3px;padding:0 2px;margin:0 -1px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .mksq{animation:mk-in .25s ease-out both}@keyframes mk-in{from{opacity:0}to{opacity:1}}
 @media (prefers-reduced-motion:reduce){.mksq{animation:none}}
+
+/* ---------- Profile ---------- */
+#profilePanel{padding:14px 16px 24px;overflow-y:auto}
+.pf-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px}
+.pf-head h2{margin:0;font-size:22px;font-weight:800;letter-spacing:-.01em}
+.pf-rts{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.pf-rt{background:#3c3a37;border-radius:999px;padding:4px 10px;font-size:12.5px;color:#cfcfcd}.pf-rt b{color:#fff;margin-right:3px}
+.pf-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:6px}
+.pf-card{background:#2f2e2b;border-radius:10px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.pf-k{font-size:11.5px;color:#9b9a98;font-weight:700;text-transform:uppercase;letter-spacing:.05em}
+.pf-n{font-size:22px;font-weight:800;color:#fff;font-variant-numeric:tabular-nums}.pf-s{font-size:12px;color:#9b9a98}
+.pf-h{font-size:13px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:#cfcfcd;margin:18px 0 8px;display:flex;align-items:center;gap:8px}
+.pf-h.ok::before,.pf-h.bad::before{content:"";width:8px;height:8px;border-radius:50%;background:#81b64c}.pf-h.bad::before{background:#e6912c}
+.pf-list{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.pf-it{display:flex;gap:10px;background:#2b2a27;border-radius:10px;padding:10px 12px;animation:sp-up .32s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*50ms)}
+.pf-dot{flex:none;width:6px;border-radius:3px;background:#81b64c}.pf-it.bad .pf-dot{background:#e6912c}
+.pf-it b{font-size:14.5px}.pf-it p{margin:3px 0 0;font-size:13px;color:#b9b7b3;line-height:1.45}
+.pf-link{margin-top:6px;background:none;border:0;padding:0;color:#9fc87a;font-size:12.5px;font-weight:700;cursor:pointer}.pf-link:hover{text-decoration:underline}
+.pf-none{color:#8b8987;font-size:13px;padding:4px 2px}
+.pf-recs{display:grid;grid-template-columns:1fr;gap:10px}
+.pf-rec{background:#262522;border:1px solid #3c3a37;border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:5px;animation:sp-up .34s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*60ms + 80ms);transition:transform .2s ease-out,border-color .15s}
+.pf-rec:hover{border-color:#4f4d49}.pf-rec b{font-size:15px}.pf-rec p{margin:0;font-size:13px;color:#b9b7b3;line-height:1.45}
+.pf-rec button{align-self:flex-start;margin-top:4px;padding:7px 14px;font-size:13.5px}
+.pf-tag{align-self:flex-start;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-radius:999px;padding:3px 8px}
+.pf-tag.fix{background:rgba(230,145,44,.16);color:#f0a64d}.pf-tag.keep{background:rgba(129,182,76,.16);color:#9fc87a}
+.pf-empty{color:#b9b7b3;font-size:14px;line-height:1.5}
+.pf-skel{display:flex;flex-direction:column;gap:10px}.pf-skel i{display:block;height:58px;border-radius:10px}
+@media (min-width:1100px){.pf-recs{grid-template-columns:1fr 1fr}}
+/* ---------- Coached games ---------- */
+#playPanel{padding:12px 14px 18px;display:flex;flex-direction:column;gap:10px;overflow-y:auto}
+.pl-mode{background:#262522;border:1px solid #3c3a37;border-radius:14px;padding:14px;margin-bottom:12px;animation:sp-up .34s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*70ms);transition:transform .2s ease-out,border-color .15s}
+.pl-mode:hover{border-color:#4f4d49}
+.pl-mode>p{color:#b9b7b3;font-size:13.5px;line-height:1.5;margin:6px 0 12px}
+.pl-mh{display:flex;align-items:center;justify-content:space-between;gap:8px}.pl-mh b{font-size:17px}
+.pl-badge{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.05em;color:#9fc87a;background:rgba(129,182,76,.14);border-radius:999px;padding:3px 8px;white-space:nowrap}
+.pl-mode .pl-pick{margin-bottom:0}
+.pl-levels{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:10px}
+.pl-levels button{display:flex;flex-direction:column;gap:1px;align-items:flex-start;background:#2f2e2b;border:1px solid #3c3a37;border-radius:9px;padding:8px 10px;text-align:left;transition:background .15s,border-color .15s,transform .12s}
+.pl-levels button b{font-size:13.5px}.pl-levels button span{font-size:11.5px;color:#9b9a98}
+.pl-levels button:hover{background:#3a3935}.pl-levels button:active{transform:scale(.97)}
+.pl-levels button.on{border-color:#81b64c;background:rgba(129,182,76,.12)}.pl-levels button.on span{color:#c7e2ad}
+.pl-hint{background:#3c3a37}.pl-hint:not(:disabled){box-shadow:inset 0 0 0 1px rgba(246,200,90,.45)}
+.pl-actions button:disabled{opacity:.5}
+.pl-intro h2{margin:2px 0 6px;font-size:22px;font-weight:800}.pl-intro p{color:#b9b7b3;font-size:14px;line-height:1.5;margin:0 0 12px}
+.pl-pick{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-bottom:12px}
+.pl-pick button{display:flex;flex-direction:column;align-items:center;gap:7px;padding:14px 8px;border-radius:12px;background:#3c3a37;font-weight:800;font-size:14px;transition:background .15s,transform .12s}
+.pl-pick button:hover{background:#4a4844}.pl-pick button:active{transform:scale(.97)}
+.pl-pick .avatar{width:34px;height:34px;font-size:15px;border-radius:8px;display:grid;place-items:center}.avatar.r{background:linear-gradient(135deg,#fff 50%,#312e2b 50%);color:#81b64c}
+.pl-note{font-size:12.5px!important;color:#8b8987!important}
+.pl-str{margin-left:8px;font-size:12px;color:#9b9a98}
+#playPanel .pl-coach{padding:0;border:0;min-height:0}
+#playPanel .bubble{max-height:clamp(150px,30vh,300px);overflow-y:auto;overscroll-behavior:contain}
+.pl-sep{height:1px;background:#e4e2dd;margin:8px 0}
+.pl-you{color:#5d9948}.pl-sf{color:#312e2b}
+.pl-go{margin-top:8px;font-weight:800;color:#5d9948}
+.pl-quiz{background:#2b2a27;border:1px solid #3c3a37;border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:7px;animation:sp-up .25s ease-out both}
+.pl-quiz[hidden]{display:none}
+.pl-qt{font-weight:800;font-size:15px;margin-bottom:2px}
+.pl-opt{text-align:left;background:#3c3a37;color:#f0efed;border-radius:9px;padding:10px 12px;font-size:14px;line-height:1.35;font-weight:600;transition:background .15s,transform .12s}
+.pl-opt:hover:not(:disabled){background:#4a4844}.pl-opt:active:not(:disabled){transform:scale(.985)}
+.pl-opt.right{background:#5d9948;color:#fff}.pl-opt.wrong{background:#5a2a24;color:#f3c1b9;opacity:.85}
+.pl-qfb{min-height:18px;font-size:13px;color:#cfcfcd;display:flex;align-items:center;gap:6px}.pl-qfb .fx-check{width:16px;height:16px}
+.pl-actions{display:flex;gap:6px}.pl-actions button{flex:1;padding:8px 6px;font-size:13px;background:#3c3a37}
+.pl-choice{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}.pl-choice button{padding:8px 12px;font-size:13.5px}
+.pl-choice button:not(.green){background:#e9e7e3;color:#312e2b}
+.pl-moves{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:4px;font-size:13px;white-space:nowrap;padding:2px 0;scrollbar-width:none;align-items:center}
+.pl-n{color:#8b8987}.pl-mv{display:inline-flex;align-items:center;gap:3px;font-weight:700}
+.pl-meta{font-size:12.5px;color:#9b9a98}
+html.layout-phone .app.mode-profile .boardcol{display:none}
+html.layout-phone #playPanel .bubble{max-height:30vh}
+html.layout-phone #playPanel{padding:10px 12px 14px}
+html.layout-phone #playPanel .pl-actions{position:sticky;bottom:calc(var(--tabh) + var(--safe));z-index:6;background:#262522;margin:0 -12px;padding:8px 12px}
+html.layout-phone #playPanel .pl-actions button{min-height:42px}
+html.layout-phone .app.mode-play.pl-setup .boardcol{display:none}
 /* move links in the coach's text, and the way back */
-.app:not(.mode-puzzles):not(.mode-learn) .mvref{cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px;border-radius:4px;transition:background .15s}
-.app:not(.mode-puzzles):not(.mode-learn) .mvref:hover{background:rgba(129,182,76,.16)}.mvref:focus-visible{outline:2px solid #81b64c;outline-offset:1px}
+.app:not(.mode-puzzles):not(.mode-learn):not(.mode-play):not(.mode-profile) .mvref{cursor:pointer;text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px;border-radius:4px;transition:background .15s}
+.app:not(.mode-puzzles):not(.mode-learn):not(.mode-play):not(.mode-profile) .mvref:hover{background:rgba(129,182,76,.16)}.mvref:focus-visible{outline:2px solid #81b64c;outline-offset:1px}
 .app:not(.mode-puzzles):not(.mode-learn) li.mvref{text-decoration:none;list-style:none;padding:5px 6px;margin:0 -6px}.app:not(.mode-puzzles):not(.mode-learn) li.mvref b{text-decoration:underline dotted;text-decoration-thickness:1.5px;text-underline-offset:3px}
 .st-meta{font-size:13px;color:#6b6966;margin-bottom:4px}.st-sub{font-size:12px;font-weight:800;color:#6b6966;margin:8px 0 2px;text-transform:uppercase;letter-spacing:.05em}
 .st-list{margin:0;padding:0}
@@ -404,7 +481,7 @@ html:not(.layout-phone) .right .coach .bubble{max-height:clamp(140px,32vh,300px)
 #backBtn{position:absolute;right:8px;bottom:5px;display:inline-flex;align-items:center;gap:7px;background:#3c3a37;color:#fff;border:0;border-radius:999px;padding:8px 15px;font-size:13.5px;font-weight:700;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,.35);animation:fx-in .2s ease-out both;transition:background .15s,transform .12s}
 #backBtn:hover{background:#4a4844}#backBtn:active{transform:scale(.96)}#backBtn svg{width:16px;height:16px}
 html.layout-phone #backRow{order:4}html.layout-phone #backBtn{padding:6px 12px;font-size:13px;bottom:4px}
-.app.mode-puzzles #backRow,.app.mode-learn #backRow{display:none}
+.app.mode-puzzles #backRow,.app.mode-learn #backRow,.app.mode-play #backRow,.app.mode-profile #backRow{display:none}
 #refinePill{position:fixed;right:14px;top:14px;z-index:55;background:#262522;border:1px solid #3c3a37;border-radius:20px;padding:7px 12px;font-size:13px;color:#cfcfcd;box-shadow:0 6px 18px rgba(0,0,0,.35);animation:fx-in .2s ease-out both}
 #refinePill b{color:#81b64c;font-variant-numeric:tabular-nums}
 html.layout-phone #refinePill{top:auto;right:10px;bottom:calc(var(--tabh) + var(--navh) + var(--safe) + 8px);padding:5px 10px;font-size:12px}
@@ -435,7 +512,7 @@ html.touch .sp-hint .kb{display:none}
 .rc-item.rc-in{animation:sp-up .32s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*45ms)}
 .rc-item.rc-back{background:#2f3b26;box-shadow:inset 0 0 0 1px #4f6b33}.rc-item.rc-back:hover{background:#364530}
 .rc-res.back{background:#81b64c}
-.sp-cards{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.sp-cards{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
 .sp-card{background:#262522;border:1px solid #3c3a37;border-radius:14px;padding:16px 14px;text-align:left;color:inherit;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:transform .2s ease-out,background .15s,border-color .15s;will-change:transform;animation:sp-up .36s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i,0)*60ms + 120ms)}
 .sp-card:hover{background:#2c2b28;border-color:#4f4d49}
 .sp-card svg{width:26px;height:26px;color:#81b64c}
@@ -537,9 +614,11 @@ html.layout-phone .sp-tile{width:88px;height:88px;border-radius:18px}
   <div class="right">
     <div class="head"><span class="star">★</span><span class="htitle">Game Review</span>
       <span class="headbtns"><button id="openProg" title="How your play is developing">Progress</button><button id="openLib" title="Saved games">Library</button><button id="newGame" class="green">+ New game</button></span></div>
-    <div class="modebar"><button data-mode="review" class="on">Review</button><button data-mode="puzzles">Puzzles</button><button data-mode="learn">Openings</button></div>
+    <div class="modebar"><button data-mode="review" class="on">Review</button><button data-mode="puzzles">Puzzles</button><button data-mode="play">Coach</button><button data-mode="learn">Openings</button><button data-mode="profile">Profile</button></div>
     <div class="mpanel" id="puzzlePanel" hidden></div>
     <div class="mpanel" id="learnPanel" hidden></div>
+    <div class="mpanel" id="profilePanel" hidden></div>
+    <div class="mpanel" id="playPanel" hidden></div>
     <div class="opening" id="opening"></div>
     <div class="preview" id="preview"><span id="previewtxt"></span><button id="exitprev" style="margin-left:auto">Back to game</button></div>
     <div class="coach">
@@ -583,8 +662,9 @@ html.layout-phone .sp-tile{width:88px;height:88px;border-radius:18px}
 <nav id="tabbar" aria-label="Sections">
   <button data-mode="review" class="on"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18" opacity=".55"/></svg>Review</button>
   <button data-mode="puzzles"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3h7z"/></svg>Puzzles</button>
+  <button data-mode="play"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20h8M10 20l1-5-3-3 2-6h4l2 6-3 3 1 5"/><circle cx="12" cy="4" r="1.6"/></svg>Coach</button>
   <button data-mode="learn"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg>Openings</button>
-  <button data-act="prog"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg>Progress</button>
+  <button data-mode="profile"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>Profile</button>
 </nav>
 <div id="splash" hidden>
   <div class="sp-in">
@@ -603,9 +683,10 @@ html.layout-phone .sp-tile{width:88px;height:88px;border-radius:18px}
       <div class="rc-list" id="spLib"></div>
     </section>
     <div class="sp-cards">
-      <button class="sp-card" data-go="puzzles" style="--i:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3h7z"/></svg><span class="k">Puzzles</span><span class="n" id="spPz">0</span><span class="s" id="spPzS">due today</span></button>
-      <button class="sp-card" data-go="learn" style="--i:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg><span class="k">Openings</span><span class="n" id="spOp">0</span><span class="s" id="spOpS">lessons practiced</span></button>
-      <button class="sp-card" data-go="prog" style="--i:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/></svg><span class="k">Progress</span><span class="n" id="spPg">0</span><span class="s" id="spPgS">games reviewed</span></button>
+      <button class="sp-card" data-go="puzzles" style="--i:1"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M10 3h4v3a2 2 0 1 0 4 0V3h3v7h-3a2 2 0 1 0 0 4h3v7h-7v-3a2 2 0 1 0-4 0v3H3v-7h3a2 2 0 1 0 0-4H3V3h7z"/></svg><span class="k">Puzzles</span><span class="n" id="spPz">0</span><span class="s" id="spPzS">due today</span></button>
+      <button class="sp-card" data-go="learn" style="--i:2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M12 6c-2-1.5-5-2-8-2v14c3 0 6 .5 8 2 2-1.5 5-2 8-2V4c-3 0-6 .5-8 2z"/><path d="M12 6v14"/></svg><span class="k">Openings</span><span class="n" id="spOp">0</span><span class="s" id="spOpS">lessons practiced</span></button>
+      <button class="sp-card" data-go="play" style="--i:0"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 20h8M10 20l1-5-3-3 2-6h4l2 6-3 3 1 5"/><circle cx="12" cy="4" r="1.6"/></svg><span class="k">Coached game</span><span class="n">Max</span><span class="s">engine strength, coached every move</span></button>
+      <button class="sp-card" data-go="profile" style="--i:3"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span class="k">Profile</span><span class="n" id="spPg">0</span><span class="s" id="spPgS">games reviewed</span></button>
     </div>
     <div class="sp-foot">Reviewing as <b id="spHero"></b> · <button type="button" id="spWho">change</button></div>
   </div>
@@ -843,7 +924,7 @@ const myColor=()=>isHero(H.White)&&!isHero(H.Black)?"w":isHero(H.Black)&&!isHero
 function moveMarks(i){const m=D.moves[i];if(!m||!m.why)return [];if(m._mk&&m._mk.why===m.why)return m._mk.L;
   const L=mergeMarks(m.marks,autoMarks(m.why,D.fens[i+1],m.uci,myColor()));m._mk={why:m.why,L};return L}
 function markList(m){return (m&&m.marks||[]).filter(k=>k&&k.sqs&&k.sqs.length&&k.b>k.a).sort((a,b)=>a.a-b.a).filter((k,j,a)=>!j||k.a>=a[j-1].b).slice(0,3)}
-function markedWhy(m){const L=markList(m);if(!L.length)return esc(m.why);let s="",at=0;
+function markedWhy(m){if(m&&m.why==null&&m.text!=null)m={why:m.text,marks:m.marks};const L=markList(m);if(!L.length)return esc(m.why||"");let s="",at=0;
   L.forEach((k,j)=>{s+=esc(m.why.slice(at,k.a))+`<span class="hlm" style="--mc:${MARKC[j]}" data-k="${j}">${esc(m.why.slice(k.a,k.b))}</span>`;at=k.b});return s+esc(m.why.slice(at))}
 function drawMarks(m){const hl=document.getElementById("lyHl");if(!hl)return;let ly=document.getElementById("lyMk");
   if(!ly){ly=document.createElementNS("http://www.w3.org/2000/svg","g");ly.id="lyMk";hl.parentNode.insertBefore(ly,hl)}let s="";
@@ -1193,7 +1274,7 @@ function size(){
     const mode=window.currentMode?currentMode():"review",cs=getComputedStyle(document.documentElement);
     const tab=parseFloat(cs.getPropertyValue("--tabh"))||58,nav=mode==="review"?(parseFloat(cs.getPropertyValue("--navh"))||54):0;
     let safe=0;try{const pr=document.createElement("div");pr.style.cssText="position:fixed;visibility:hidden;height:var(--safe,env(safe-area-inset-bottom,0px))";document.body.appendChild(pr);safe=pr.getBoundingClientRect().height;pr.remove()}catch(e){}
-    const below=mode==="review"?h("#mstrip")+128:mode==="puzzles"?210:document.getElementById("lsBack")?252:190; // coach or the start of the puzzle/lesson card
+    const below=mode==="review"?h("#mstrip")+128:mode==="puzzles"?210:mode==="play"?236:document.getElementById("lsBack")?252:190; // coach or the start of the puzzle/lesson card
     const chrome=h("#mtop")+h("#ptop")+h("#pbot")+7+below+nav+tab+safe+4;
     s=Math.floor(Math.min(W,Math.max(240,Hh-chrome)));eb.style.height="";eb.style.marginTop="";
     document.documentElement.style.setProperty("--coachh","128px");}
@@ -1209,7 +1290,7 @@ function placeCoach(){const phone=window.PLATFORM&&PLATFORM.layout==="phone",bc=
 placeCoach();
 window.addEventListener("platformchange",()=>{placeCoach();size();if(typeof D!=="undefined"&&(!window.currentMode||currentMode()==="review")){prevPly=null;window._noanim=true;render()}});
 document.getElementById("mtop").addEventListener("click",e=>{const b=e.target.closest("[data-act]");if(!b)return;if(b.dataset.act==="lib")openLibrary();else openImport("")});
-document.querySelector('#tabbar [data-act="prog"]').onclick=()=>openProgress();
+if(document.querySelector('#tabbar [data-act="prog"]'))document.querySelector('#tabbar [data-act="prog"]').onclick=()=>openProgress();
 (function(){ // swipe the board left/right to step through the game (review mode)
   const bd=document.getElementById("board");let x0=null,y0=null;
   bd.addEventListener("touchstart",e=>{if(e.touches.length!==1)return;x0=e.touches[0].clientX;y0=e.touches[0].clientY},{passive:true});
@@ -1259,6 +1340,13 @@ class SFEngine{
       }else if(l.startsWith("bestmove")){this.cur=null;const out=Object.keys(best).sort((a,b)=>a-b).map(k=>best[k]);
         if(!out.length)out.push({score:{cp:0},uci:[l.split(" ")[1]]});res(out)}};
     this.post(`setoption name MultiPV value ${mpv}`);this.post(`position fen ${fen}`);this.post(`go depth ${depth}${movetime?` movetime ${movetime}`:""}`)})}
+  // the move it would actually play at a given strength (Skill Level / Elo limit), then back to full strength
+  pick(fen,o){o=o||{};return new Promise((res,rej)=>{this.rej=rej;
+    this.cur=l=>{if(l.startsWith("bestmove")){this.cur=null;this.post("setoption name UCI_LimitStrength value false");this.post("setoption name Skill Level value 20");res(l.split(" ")[1])}};
+    this.post("setoption name MultiPV value 1");
+    if(o.elo){this.post("setoption name UCI_LimitStrength value true");this.post(`setoption name UCI_Elo value ${o.elo}`)}else this.post("setoption name UCI_LimitStrength value false");
+    this.post(`setoption name Skill Level value ${o.skill==null?20:o.skill}`);
+    this.post(`position fen ${fen}`);this.post(`go depth ${o.depth||20}${o.movetime?` movetime ${o.movetime}`:""}`)})}
   kill(){if(this.w){this.w.terminate();this.w=null}this.cur=null;if(this.rej){const r=this.rej;this.rej=null;r(new Error("cancelled"))}}
 }
 let ENGINE=null, OPENINGS=null, cancelFlag=false;

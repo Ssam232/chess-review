@@ -265,6 +265,7 @@
   }
   function openLesson(l) { LS = { lesson: l, line: "main", k: 0, practice: false, wrong: 0 }; flipped = l.side === "b"; renderLesson(true); if (typeof size === "function") size(); if (window.PLATFORM && PLATFORM.isPhone) window.scrollTo({ top: 0 }); }
   function renderLesson(fresh) {
+    if (window.saveState) setTimeout(saveState, 0);
     document.querySelector(".app").classList.add("ls-open");
     const l = LS.lesson, el = document.getElementById("learnPanel"), moves = lineMoves(l, LS.line), done = lLoad()[l.id] || {};
     const chips = [`<button data-line="main" class="${LS.line === "main" ? "on" : ""}">Main line${done.main ? " ✓" : ""}</button>`].concat(l.branches.map((b, i) => `<button data-line="${i}" class="${LS.line === String(i) ? "on" : ""}">${esc(b.name)}${done["b" + i] ? " ✓" : ""}</button>`)).join("");
@@ -475,7 +476,10 @@
   const engLabel = () => PL.kind === "practice" ? `Stockfish (${levelOf(PL.level).name})` : "Stockfish (full strength)";
   const sideName = s => s === "w" ? "White" : "Black";
   function plBars() {
-    const eng = `<div class="avatar ${PL.side === "w" ? "b" : "w"}">SF</div><span class="pname">Stockfish</span><span class="pl-str">${PL.kind === "practice" ? `${levelOf(PL.level).name} · ${levelOf(PL.level).elo}` : "full strength"}</span>`, me = `<div class="avatar ${PL.side}">${esc(HERO[0] || "Y")}</div><span class="pname">${esc(HERO)}</span><span class="pl-str">you · ${sideName(PL.side)}</span>`;
+    const fen = plFens()[PL.ucis.length], mt = material(fen), es = PL.side === "w" ? "b" : "w";
+    const mat = col => { const d = col === "w" ? mt.w - mt.k : mt.k - mt.w; return `<span class="material">${captured(fen, col)}${d > 0 ? " +" + d : ""}</span>`; };
+    const eng = `<div class="avatar ${es}">SF</div><span class="pname">Stockfish</span><span class="pl-str">${PL.kind === "practice" ? `${levelOf(PL.level).name} · ${levelOf(PL.level).elo}` : "full strength"}</span>${mat(es)}`,
+      me = `<div class="avatar ${PL.side}">${esc(HERO[0] || "Y")}</div><span class="pname">${esc(HERO)}</span><span class="pl-str">you · ${sideName(PL.side)}</span>${mat(PL.side)}`;
     bars(eng, me);
   }
   function openPlay() {
@@ -515,7 +519,7 @@
     plMoves(); plDraw();
   }
   function plDraw(anim, marks, arrow) {
-    const f = plFens(), i = PL.ucis.length, last = i ? PL.ucis[i - 1] : null;
+    const f = plFens(), i = PL.ucis.length, last = i ? PL.ucis[i - 1] : null; plBars();
     drawBoard(f[i], last, null, null, anim || null);
     if (marks && marks.length) drawMarks({ marks });
     if (arrow) overlay(arrowSVG(arrow));
@@ -529,8 +533,12 @@
     const q = PL.quiz; document.getElementById("plMeta").innerHTML = q.asked ? `Understood first try: <b>${q.first}/${q.asked}</b>` : "";
   }
   // the last two things that happened (your graded move, then Stockfish's reply), above whatever comes next
-  const recentFeed = () => { const f = PL.feed.slice(-2); return f.length ? f.join(`<div class="pl-sep"></div>`) + `<div class="pl-sep"></div>` : ""; };
-  function say(html, cls) { const b = document.getElementById("plBubble"); if (!b) return; b.className = "bubble" + (cls ? " " + cls : ""); b.innerHTML = hz(html); b.scrollTop = 0; }
+  // liveLast: the newest entry keeps its colours (its pieces are lit on the board); older ones go plain
+  const recentFeed = liveLast => { const f = PL.feed.slice(-2).map((x, k, a) => liveLast && k === a.length - 1 ? x : x.replace(/class="hlm"/g, 'class="hlm old"'));
+    return f.length ? f.join(`<div class="pl-sep"></div>`) + `<div class="pl-sep"></div>` : ""; };
+  function say(html, cls) { const b = document.getElementById("plBubble"); if (!b) return; b.className = "bubble" + (cls ? " " + cls : ""); b.innerHTML = hz(html);
+    // long feed: keep the newest lines (what just happened, what to do now) in view, like a chat
+    b.scrollTop = b.scrollHeight; }
   async function plStep() {
     if (!PL || MODE !== "play") return;
     const c = plChess(), i = PL.ucis.length;
@@ -565,10 +573,10 @@
   }
   // practice: you just play; the coach looks along in the background for hints and grading
   function plPracticeTurn(i) {
-    const tk = plToken, fen = plFens()[i], prev = recentFeed();
+    const tk = plToken, fen = plFens()[i], prev = recentFeed(true);
     PL.hint = 0;
     say(`${prev}<b class="pl-you">Your move.</b>${PL.ucis.length < 2 ? " Tap 💡 Hint whenever you're stuck." : ""}`);
-    plDraw();
+    plDraw(null, PL.lastMarks);
     const hb = document.getElementById("plHint"); if (hb) { hb.disabled = false; FX.swap(hb, "💡 Hint"); }
     PL.pre = plAnalyze(i, false).catch(() => null);
     waitInput(fen, u => { if (hb) hb.disabled = true; PL.pre.then(Pre => { if (tk === plToken && Pre) plYouMoved(i, u, Pre, null); }); });
@@ -647,7 +655,7 @@
     let txt = `<b>${iconSVG(m.cls, 16)} ${label}</b> `;
     txt += followed ? `You played the coach's move.` : `${markedWhy({ why: m.why || "", marks })}`;
     PL.feed.push(txt); plSave();
-    drawBoard(fens[i + 1], u, m.cls, null, null); if (!followed) drawMarks({ marks });
+    drawBoard(fens[i + 1], u, m.cls, null, null); PL.lastMarks = followed ? [] : marks; if (!followed) drawMarks({ marks });
     if (["mistake", "blunder", "miss"].includes(m.cls) && !PL.over) {
       if (m.cls === "blunder") shake();
       say(`${txt}<div class="pl-choice"><button class="green" id="plRetry">↶ ${PL.kind === "practice" ? "Undo" : "Take it back"} and try again</button><button id="plKeep">Keep playing</button></div>`);
@@ -660,7 +668,7 @@
   // ---- Stockfish's turn: it plays its best move and the coach explains the idea
   async function plEngineTurn(i) {
     const tk = plToken; let P;
-    say(`${PL.feed.length ? PL.feed[PL.feed.length - 1] + `<div class="pl-sep"></div>` : ""}<span class="fx-shimmer">Stockfish is thinking…</span>`);
+    say(`${recentFeed(true).replace(/(<div class="pl-sep"><\/div>)$/, "") + (PL.feed.length ? `<div class="pl-sep"></div>` : "")}<span class="fx-shimmer">Stockfish is thinking…</span>`);
     const lv = PL.kind === "practice" ? levelOf(PL.level) : null;
     try { P = await plAnalyze(i, !(lv && lv.o)); } catch (e) { return; }
     if (tk !== plToken || MODE !== "play") return;
@@ -673,7 +681,7 @@
     const mv = new Chess(fens[i]).move({ from: u.slice(0, 2), to: u.slice(2, 4), promotion: u[4] || "q" });
     PL.ucis.push(u); plSave();
     plDraw(animFor(u, fens[i], false)); plMoves(); snd(mv.san.includes("#") ? "end" : mv.san.includes("+") ? "check" : mv.captured ? "capture" : "move");
-    setTimeout(() => drawMarks({ marks: W.marks }), 230);
+    PL.lastMarks = W.marks; setTimeout(() => drawMarks({ marks: W.marks }), 230);
     PL.feed.push(`<b class="pl-sf">Stockfish:</b> <span class="mvw">${esc(sanWords(mv.san))}</span>. ${W.text ? markedWhy(W) : i < 12 ? "A normal opening move." : "A quiet move that tidies up its position."}`); plSave();
     setTimeout(() => { if (tk === plToken) plStep(); }, 450);
   }
@@ -707,5 +715,7 @@
   // restore last mode
   // the app always opens on the home screen; nothing to restore here
   window.setMode = setMode;
+  window.lessonState = () => LS && LS.lesson ? { id: LS.lesson.id, line: LS.line, k: LS.k } : null;
+  window.resumeLesson = st => { const l = T.lessons.find(x => x.id === st.id); if (!l) return; openLesson(l); LS.line = st.line || "main"; LS.k = st.k || 0; renderLesson(true); showPos(); };
   window.__pzCur = () => PZ.cur;
 })();

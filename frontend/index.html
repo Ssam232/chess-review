@@ -461,7 +461,8 @@ html.layout-phone .right{border-top:6px solid #1f1e1c}
 .pl-meta{font-size:12.5px;color:#9b9a98}
 html.layout-phone .app.mode-profile .boardcol{display:none}
 html.layout-phone #playPanel .bubble{max-height:30vh}
-html.layout-phone #playPanel{padding:10px 12px 14px}
+html.layout-phone #playPanel{padding:10px 12px 14px;overflow:visible}
+.hlm.old{background:none;box-shadow:none;padding:0;margin:0}
 html.layout-phone #playPanel .pl-actions{position:sticky;bottom:calc(var(--tabh) + var(--safe));z-index:6;background:#262522;margin:0 -12px;padding:8px 12px}
 html.layout-phone #playPanel .pl-actions button{min-height:42px}
 html.layout-phone .app.mode-play.pl-setup .boardcol{display:none}
@@ -523,7 +524,9 @@ html.touch .sp-hint .kb{display:none}
 .sp-foot button{background:none;border:0;color:#9fc87a;font-size:12px;cursor:pointer;padding:0;text-decoration:underline;text-underline-offset:2px}
 @keyframes sp-up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 .sp-hero>*{animation:sp-up .4s cubic-bezier(.2,.8,.2,1) both}.sp-hero>:nth-child(2){animation-delay:40ms}.sp-hero>:nth-child(3){animation-delay:90ms}.sp-hero>:nth-child(4){animation-delay:140ms}
-.head .star,.head .htitle,#mtop .star,#mtop b{cursor:pointer}
+.homebtn{display:inline-flex;align-items:center;gap:6px;background:#3c3a37;color:#fff;border:0;border-radius:999px;padding:7px 14px 7px 11px;font-weight:800;font-size:14px;cursor:pointer;transition:background .15s,transform .12s}
+.homebtn:hover{background:#4a4844}.homebtn:active{transform:scale(.96)}.homebtn svg{width:17px;height:17px;color:#81b64c}
+html.splash-on .homebtn{box-shadow:inset 0 0 0 1.5px #81b64c}
 html.layout-phone .sp-cards{grid-template-columns:1fr;gap:8px}
 html.layout-phone .sp-card{display:grid;grid-template-columns:28px 1fr auto;grid-template-areas:"i k n" "i s n";align-items:center;column-gap:12px;row-gap:1px;padding:11px 14px}
 html.layout-phone .sp-card svg{grid-area:i}html.layout-phone .sp-card .k{grid-area:k}html.layout-phone .sp-card .n{grid-area:n}html.layout-phone .sp-card .s{grid-area:s}
@@ -599,7 +602,7 @@ html.layout-phone .sp-tile{width:88px;height:88px;border-radius:18px}
 </style>
 </head>
 <body>
-<div id="mtop"><span class="star">★</span><b>Game Review</b><span class="sp"></span><button data-act="lib">Library</button><button class="green" data-act="new">+ New</button></div>
+<div id="mtop"><button type="button" class="homebtn" aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Home</span></button><span class="sp"></span><button data-act="lib">Library</button><button class="green" data-act="new">+ New</button></div>
 <div class="app">
   <div class="boardcol">
     <div class="evalbar" id="evalbar"><div class="white" id="evwhite"></div><div class="lbl" id="evlbl"></div></div>
@@ -612,7 +615,7 @@ html.layout-phone .sp-tile{width:88px;height:88px;border-radius:18px}
     </div>
   </div>
   <div class="right">
-    <div class="head"><span class="star">★</span><span class="htitle">Game Review</span>
+    <div class="head"><button type="button" class="homebtn" aria-label="Home"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg><span>Home</span></button>
       <span class="headbtns"><button id="openProg" title="How your play is developing">Progress</button><button id="openLib" title="Saved games">Library</button><button id="newGame" class="green">+ New game</button></span></div>
     <div class="modebar"><button data-mode="review" class="on">Review</button><button data-mode="puzzles">Puzzles</button><button data-mode="play">Coach</button><button data-mode="learn">Openings</button><button data-mode="profile">Profile</button></div>
     <div class="mpanel" id="puzzlePanel" hidden></div>
@@ -970,7 +973,7 @@ function render(){
     else if(ply!==prevPly){anim={moves:[]}}
   }
   window._noanim=false;
-  drawBoard(fen,last,badge,best,anim); prevPly=ply; if(ply>0)drawMarks({marks:moveMarks(ply-1)});
+  drawBoard(fen,last,badge,best,anim); prevPly=ply; if(ply>0)drawMarks({marks:moveMarks(ply-1)});if(window.saveState)saveState();
   // when showing best arrow for the previous move, draw on the position BEFORE? chess.com draws it on current position from prior; keep on current board
   const top=flipped?"w":"b",bot=flipped?"b":"w";
   document.getElementById("ptop").innerHTML=playerHTML(top,fen);
@@ -1555,7 +1558,7 @@ document.getElementById("depthIn").innerHTML=DEPTHS.map(x=>`<option value="${x.d
 FX.tilt(".ls-card",4);
 
 // start: most recent analysis, else the sample
-(function(){const start=()=>setTimeout(function(){loadGame(SAMPLE,{silent:true});showSplash()},0);
+(function(){const start=()=>setTimeout(function(){loadGame(SAMPLE,{silent:true});restoreState()},0);
   if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",start);else start()})();
 
 // ================= My progress =================
@@ -1852,16 +1855,40 @@ function showSplash(){
   const wasHidden=s.hidden;s.hidden=false;document.documentElement.classList.add("splash-on");
   document.getElementById("spHero").textContent=HERO;
   splashLib();splashStats();renderRecent();
-  if(wasHidden){s.scrollTop=0;FX.reveal(document.getElementById("spTitle"))}
+  if(wasHidden){s.scrollTop=0;FX.reveal(document.getElementById("spTitle"))}saveState();
   document.title="Chess Game Review";
 }
+// ---- remember where you were (section, game and move, lesson step) so a reload or a dropped tab comes back to it
+let stTimer=null,RESTORING=false;
+function saveState(){clearTimeout(stTimer);stTimer=setTimeout(()=>{if(RESTORING)return;
+  const sp=document.getElementById("splash"),mode=sp&&!sp.hidden?"home":(window.currentMode?currentMode():"review");
+  const s={at:Date.now(),mode};
+  if(mode==="review"&&GAME_LOADED&&D){try{s.gid=gameId(D);s.ply=ply}catch(e){}}
+  if(mode==="learn"&&window.lessonState)s.lesson=lessonState();
+  try{localStorage.setItem("gr-state",JSON.stringify(s))}catch(e){}},250)}
+async function restoreState(){
+  let s=null;try{s=JSON.parse(localStorage.getItem("gr-state")||"null")}catch(e){}
+  if(!s||Date.now()-s.at>7*864e5||s.mode==="home"){showSplash();return}
+  RESTORING=true;
+  try{
+    if(s.mode==="review"&&s.gid){
+      let d=null;const L=libLoad().find(x=>{try{return gameId(x.D)===s.gid}catch(e){return false}});
+      if(L)d=L.D;else{if(serverReady)await serverReady;const g=serverGames().find(x=>x.gid===s.gid);if(g){try{d=await fetchServerReview(g)}catch(e){}}}
+      if(d&&!analyzing&&!GAME_LOADED){loadGame(d);if(s.ply)go(s.ply);return}
+      if(!GAME_LOADED)showSplash();return;
+    }
+    if(["puzzles","play","profile","learn"].includes(s.mode)){hideSplash();setMode(s.mode);if(s.mode==="learn"&&s.lesson&&window.resumeLesson)resumeLesson(s.lesson);return}
+    showSplash();
+  }finally{RESTORING=false;saveState()}
+}
+window.saveState=saveState;
 function hideSplash(){const s=document.getElementById("splash");if(!s||s.hidden)return;s.hidden=true;document.documentElement.classList.remove("splash-on");if(GAME_LOADED&&D)document.title=`Game Review · ${D.headers.White} vs ${D.headers.Black}`}
-window.onModeChange=m=>{if(m==="review"){if(GAME_LOADED)hideSplash();else showSplash()}else hideSplash()};
+window.onModeChange=m=>{saveState();if(m==="review"){if(GAME_LOADED)hideSplash();else showSplash()}else hideSplash()};
 document.getElementById("spNew").onclick=()=>openImport("");
 document.getElementById("spAll").onclick=()=>openLibrary();
 document.getElementById("spWho").onclick=()=>{openImport("");setTimeout(()=>{const u=document.getElementById("heroIn");if(u){u.focus();u.select()}},60)};
 document.querySelectorAll(".sp-card").forEach(c=>c.onclick=()=>{const g=c.dataset.go;if(g==="prog"){openProgress();return}setMode(g)});
-document.querySelectorAll(".head .star,.head .htitle,#mtop .star,#mtop b").forEach(el=>{el.title="Home";el.onclick=()=>showSplash()});
+document.querySelectorAll(".homebtn").forEach(el=>{el.title="Home";el.onclick=e=>{e.stopPropagation();if(window.currentMode&&currentMode()!=="review"&&currentMode()!=="profile"&&currentMode()!=="puzzles")setMode("review");showSplash()}});
 FX.tilt(".sp-card,.sp-tile",6);
 // features that need Claude are hidden when the page runs elsewhere
 setTimeout(()=>{if(!(window.claude&&window.claude.use))document.body.classList.add("no-claude")},1500);

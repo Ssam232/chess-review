@@ -14,6 +14,7 @@ A GitHub job in this repo (`.github/workflows/analyze.yml`) keeps a watcher runn
 
 - The first run imports your last 30 days of games. After that it only analyzes new ones.
 - If a game isn't ready yet, tapping it analyzes it on your device as before.
+- The same watcher keeps the app awake: Streamlit sleeps free apps after 12 hours without a visitor, so it opens the app in a headless browser every hour (and clicks the wake-up button if it ever does fall asleep).
 - To re-run it by hand or import further back: open the repo's **Actions** tab, pick **Analyze new games**, click **Run workflow**, and set the number of days.
 - It's free for public repos. GitHub pauses scheduled jobs in repos with no activity for 60 days; the job's own commits count as activity while you keep playing.
 

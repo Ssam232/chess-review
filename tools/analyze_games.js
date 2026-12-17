@@ -18,6 +18,8 @@
      WATCH           1 = keep running: check chess.com every POLL_SECONDS and save each new review right away
      POLL_SECONDS    how often the watcher checks for new games  (default 240)
      WATCH_MINUTES   how long one watcher runs before starting its replacement (default 340; GitHub stops jobs at 6 h)
+     APP_URL         if set, the watcher also opens the Streamlit app every KEEPALIVE_MINUTES so it never sleeps
+     KEEPALIVE_MINUTES                                           (default 60; Streamlit sleeps apps after 12 h)
 */
 "use strict";
 const fs = require("fs"), path = require("path"), os = require("os"), { spawn, execSync } = require("child_process");
@@ -202,6 +204,10 @@ const supersededBy = () => otherRuns().find(r => r.databaseId > ME && r.event !=
   let n = await pass(Math.floor(Date.now() / 1000) - DAYS * 86400, deadline);
   if (!WATCH) { log(`done: ${n} new review${n === 1 ? "" : "s"}`); shutdown(0); return; }
   log(`watching ${USER}: checking chess.com every ${POLL / 1000}s`);
+  // keep the Streamlit app awake: a real browser visit every KEEPALIVE_MINUTES
+  const KA = +(process.env.KEEPALIVE_MINUTES || 60) * 60e3; let lastKA = Date.now();
+  const keepAwake = () => { if (!process.env.APP_URL) return; lastKA = Date.now();
+    try { execSync(`node ${JSON.stringify(path.join(__dirname, "keep_awake.js"))}`, { stdio: "inherit", timeout: 6 * 60e3 }); } catch (e) { log("keep-awake visit didn't confirm the app this time"); } };
   while (Date.now() + POLL < deadline) {
     for (let waited = 0; waited < POLL; waited += 60000) {
       await sleep(Math.min(60000, POLL - waited));
@@ -209,6 +215,7 @@ const supersededBy = () => otherRuns().find(r => r.databaseId > ME && r.event !=
     }
     try { await pass(Math.floor(Date.now() / 1000) - 2 * 86400, deadline); }
     catch (e) { log("check failed, trying again next time:", e.message); }
+    if (Date.now() - lastKA >= KA) keepAwake();
   }
   // GitHub ends jobs at 6 hours, so start the next watcher before this one stops
   if (process.env.GITHUB_ACTIONS) {

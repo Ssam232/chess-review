@@ -59,6 +59,20 @@ jobs:
           echo "Using $BIN"
           echo "STOCKFISH=$BIN" >> "$GITHUB_ENV"
 
+      - name: Browser for keeping the app awake
+        timeout-minutes: 8
+        continue-on-error: true
+        run: |
+          npm install --no-save --no-audit --no-fund playwright >/dev/null 2>&1
+          npx playwright install --with-deps chromium >/dev/null 2>&1
+
+      - name: Wake the app
+        timeout-minutes: 7
+        continue-on-error: true
+        env:
+          APP_URL: https://chess-reviewer.streamlit.app/
+        run: node tools/keep_awake.js
+
       - name: Watch for new games
         env:
           GH_TOKEN: ${{ github.token }}
@@ -67,7 +81,9 @@ jobs:
           DEPTH: "18"
           WATCH: "1"
           POLL_SECONDS: "240"
-          WATCH_MINUTES: "340"
+          WATCH_MINUTES: "330"
+          APP_URL: https://chess-reviewer.streamlit.app/
+          KEEPALIVE_MINUTES: "60"
         run: |
           git config user.name "chess-review-bot"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"

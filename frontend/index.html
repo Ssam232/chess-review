@@ -381,9 +381,9 @@ html.layout-phone{--navh:48px;--tabh:52px}
 html.layout-phone .nav button{height:38px}
 html.layout-phone .nav{padding:5px 8px}
 /* the coach moves into the board column on phones: fixed height so the board never jumps */
-html.layout-phone .boardcol>.coach{order:6;display:flex;height:var(--coachh,128px);padding:8px 10px;gap:8px;background:#262522;border-bottom:1px solid #3c3a37;overflow:hidden}
+html.layout-phone .boardcol>.coach{order:6;display:flex;min-height:var(--coachh,128px);height:auto;padding:8px 10px;gap:8px;background:#262522;border-bottom:1px solid #3c3a37;overflow:visible;align-items:flex-start}
 html.layout-phone .boardcol>.coach .coachface{width:30px;height:30px;margin-top:2px}html.layout-phone .boardcol>.coach .coachface img{width:21px;height:21px}
-html.layout-phone .boardcol>.coach .bubble{height:100%;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;font-size:14.5px;line-height:1.42;padding:9px 11px;border-radius:12px}
+html.layout-phone .boardcol>.coach .bubble{height:auto;min-height:calc(var(--coachh,128px) - 16px);overflow:visible;font-size:14.5px;line-height:1.42;padding:9px 11px;border-radius:12px}
 html.layout-phone .boardcol>.coach .bubble:before{top:10px}
 html.layout-phone .boardcol>.coach .why{margin-top:4px;font-size:14px}
 html.layout-phone .boardcol>.coach .bestline{margin-top:5px;font-size:13px}
@@ -912,7 +912,7 @@ const PN_T={king:"k",queen:"q",rook:"r",bishop:"b",knight:"n",pawn:"p"};
 // "like Nf3") come from the position before the move; replies ("allows Bg5", "a free move to play h4") from after it.
 const ALTCTX=/(?:better was|was the way|should have played|would have|tiny bit better|like|instead of|anything else,?)\s*$/i;
 const ALTAFTER=/^\s*(?:was a tiny bit better|would have|was the way|was checkmate|was better|first)\b/i;
-function moveFrom(fen,san){try{const c=new Chess(fen),m=c.move(san.replace(/[+#]$/,""),{sloppy:true});return m?[m.from,m.to]:null}catch(e){return null}}
+function moveFrom(fen,san){try{const c=new Chess(fen),m=c.move(san.replace(/[+#]$/,""),{sloppy:true});return m?[m.from,m.to,m.color==="w"?m.piece.toUpperCase():m.piece]:null}catch(e){return null}}
 function moveMarksIn(text,after,before){
   const out=[],seen=new Set();let m;const re=new RegExp(SANRE.source,"g");
   while((m=re.exec(text))){const san=m[3],a=m.index+m[0].length-san.length,b=m.index+m[0].length,pre=text.slice(Math.max(0,a-30),a);
@@ -922,8 +922,8 @@ function moveMarksIn(text,after,before){
     const alt=ALTCTX.test(pre)||ALTAFTER.test(text.slice(b,b+40));
     const order=alt?[before,after]:[after,before];let mv=null;
     for(const f of order)if(f&&(mv=moveFrom(f,san)))break;
-    if(!mv)continue;const key=mv.join("");if(seen.has(key))continue;seen.add(key);
-    out.push({a,b,sqs:[mv[0]],mv})}
+    if(!mv)continue;const key=mv[0]+mv[1];if(seen.has(key))continue;seen.add(key);
+    out.push({a,b,sqs:[mv[0]],mv:[mv[0],mv[1]],pc:mv[2]})}
   return out}
 function autoMarks(text,fen,last,hero,before){
   let c;try{c=new Chess(fen)}catch(e){return []}
@@ -955,6 +955,16 @@ const myColor=()=>isHero(H.White)&&!isHero(H.Black)?"w":isHero(H.Black)&&!isHero
 function fixWhy(i){const m=D.moves[i];if(!m||!m.why||m._fx)return;m._fx=1;
   // "...free move to play h4. Better was h4." names two different pawn moves the same way: say whose
   const r=m.why.match(/free move to play ([^\s,.]+)/),side=i%2===0?"White":"Black";
+  const bs=m.best_san,bl=m.best_uci&&m.best_pv;
+  if(bs&&bl&&bl.length>1&&/gives check to keep up the pressure/.test(m.why)&&m.why.includes(bs)){try{const c=new Chess(D.fens[i]),t0=c.get(bl[0].slice(2,4)),f0=c.get(bl[0].slice(0,2));
+    if(t0&&t0.type==="q"&&f0&&f0.type==="q"&&bl[1].slice(2,4)===bl[0].slice(2,4)){const up=/(?:way ahead|clearly better|winning)/.test(m.why);
+      m.why=m.why.replace("it gives check to keep up the pressure",up?"it trades the queens off — when you're ahead, swapping pieces makes the win much easier":"it trades the queens off")}}catch(e){}}
+  // old reviews said "connects the rooks" for every castle, even with one rook left
+  if(/connects the rooks/.test(m.why)){const lk=u=>{try{const c=new Chess(D.fens[u.i]);const mv=c.move(u.san,{sloppy:true});if(!mv)return true;const rk=mv.color==="w"?"1":"8",rs=[];
+      for(const f of "abcdefgh"){const p=c.get(f+rk);if(p&&p.type==="r"&&p.color===mv.color)rs.push(f)}
+      return rs.length===2&&[..."abcdefgh"].slice("abcdefgh".indexOf(rs[0])+1,"abcdefgh".indexOf(rs[1])).every(f=>!c.get(f+rk))}catch(e){return true}};
+    const san=/^O-O/.test(m.san)?m.san:/^O-O/.test(m.best_san||"")?m.best_san:null;
+    if(san&&!lk({i,san}))m.why=m.why.replace(" and connects the rooks","")}
   if(r)m.why=m.why.replace(new RegExp("Better was "+r[1].replace(/[+]/g,"\\+")+"(?=[\\s,.—]|$)"),`${side} should have played ${r[1]} first`)}
 function moveMarks(i){const m=D.moves[i];if(!m||!m.why)return [];fixWhy(i);if(m._mk&&m._mk.why===m.why)return m._mk.L;
   const L=mergeMarks(m.marks,autoMarks(m.why,D.fens[i+1],m.uci,myColor(),D.fens[i]));m._mk={why:m.why,L};return L}
@@ -966,7 +976,9 @@ function drawMarks(m){const hl=document.getElementById("lyHl");if(!hl)return;let
   let a="",hideBest=false;const best=window._bestUci||"";
   markList(m).forEach((k,j)=>{
     if(k.mv){const [f,to]=k.mv,[x,y]=sqXY(f);s+=`<rect class="mksq" x="${x+1.5}" y="${y+1.5}" width="42" height="42" rx="3" fill="${MARKC[j]}" fill-opacity=".3" stroke="${MARKC[j]}" stroke-width="3"/>`;
-      a+=`<g class="mksq">${arrow(f,to,MARKC[j],.92)}</g>`;if(best.slice(0,4)===f+to)hideBest=true;return}
+      // the move is from the position before: show the piece where it stood then, faded
+      const ghost=k.pc&&curPieces[f]!==k.pc?`<use href="#p-${pkey(k.pc)}" x="${x}" y="${y}" width="45" height="45" opacity=".55"/>`:"";
+      a+=`<g class="mksq">${ghost}${arrow(f,to,MARKC[j],.92)}</g>`;if(best.slice(0,4)===f+to)hideBest=true;return}
     k.sqs.forEach(sq=>{const [x,y]=sqXY(sq);s+=`<rect class="mksq" x="${x+1.5}" y="${y+1.5}" width="42" height="42" rx="3" fill="${MARKC[j]}" fill-opacity=".38" stroke="${MARKC[j]}" stroke-width="3"/>`})});
   ly.innerHTML=s;
   const top=document.getElementById("lyTop");if(top){let g=document.getElementById("lyMkA");if(!g){g=document.createElementNS("http://www.w3.org/2000/svg","g");g.id="lyMkA";top.parentNode.insertBefore(g,top)}g.innerHTML=a}

@@ -189,7 +189,11 @@
     F.mate = c.in_checkmate(); F.check = c.in_check();
     if (mv.captured) F.capture = PN[mv.captured] + " on " + to;
     if (mv.promotion) F.promo = PN[mv.promotion];
-    if (mv.flags.includes("k") || mv.flags.includes("q")) F.castle = true;
+    if (mv.flags.includes("k") || mv.flags.includes("q")) { F.castle = true;
+      // "connects the rooks" only if there are two rooks on the back rank with nothing between them
+      const rank = mv.color === "w" ? "1" : "8", rs = [];
+      for (const f of "abcdefgh") { const pc = c.get(f + rank); if (pc && pc.type === "r" && pc.color === mv.color) rs.push(f); }
+      F.rooksLinked = rs.length === 2 && [..."abcdefgh"].slice("abcdefgh".indexOf(rs[0]) + 1, "abcdefgh".indexOf(rs[1])).every(f => !c.get(f + rank)); }
     // targets attacked by the moved piece
     const tgt = [];
     const tc = new Chess(c.fen().replace(wtm ? " b " : " w ", wtm ? " w " : " b ")); // pretend it's our move again
@@ -251,7 +255,7 @@
     if (F.defends) r.push(`protects ${mark(`the ${short(F.defends)}`, [sqOf(F.defends)])}`);
     if (F.removesThreat) r.push(`gets rid of the piece that was attacking ${mark(`the ${short(F.removesThreat)}`, [sqOf(F.removesThreat)])}`);
     if (F.attacks) r.push(`goes after ${mark(`the ${short(F.attacks)}`, [sqOf(F.attacks)])}`);
-    if (F.castle) r.push("gets the king safe and connects the rooks");
+    if (F.castle) r.push(F.rooksLinked ? "gets the king safe and connects the rooks" : "gets the king safe");
     if (F.develops) r.push(`gets the ${F.develops} into the game`);
     if (F.center) r.push("grabs space in the middle of the board");
     if (F.passed) r.push(`pushes ${mark("a free pawn", [F.passed])} closer to becoming a queen`);
@@ -271,6 +275,12 @@
     const m = moves[i], o = out[i], white = o.white, side = white ? "White" : "Black", opp = white ? "Black" : "White";
     const p = P[i], next = P[i + 1], best = p.lines[0], reply = next.lines[0];
     const F = facts(fens[i], m.uci, phase[i]);
+    // the suggested move takes the queen and the queen gets taken back: that's a trade, not a hanging queen
+    const tradesQ = ln => { try { const c = new Chess(fens[i]), a = ln && ln[0], b = ln && ln[1]; if (!a || !b) return false;
+      const tq = c.get(a.slice(2, 4)), mq = c.get(a.slice(0, 2)); if (!tq || tq.type !== "q" || !mq || mq.type !== "q") return false;
+      return b.slice(2, 4) === a.slice(2, 4); } catch (e) { return false; } };
+    const bestWhy = br => { if (best && tradesQ(best.uci)) { const up = rank(best.score) >= 2;
+      return [up ? "trades the queens off — when you're ahead, swapping pieces makes the win much easier" : "trades the queens off", ...br.filter(x => !/gives check/.test(x))]; } return br; };
     // where the mover stands, -3..3
     const rank = sc => { if ("mate" in sc) { if (sc.mate === 0) return 3; return ((sc.mate > 0) === white) ? 4 : -4; }
       const cp = white ? sc.cp : -sc.cp, a = Math.abs(cp), g = a < 50 ? 0 : a < 150 ? 1 : a < 300 ? 2 : 3; return cp > 0 ? g : -g; };
@@ -319,7 +329,7 @@
       if (!r.length) { const fu = reply && reply.san[1]; r.push(fu ? `quietly improves the position and gets ready for ${fu}` : "keeps everything safe"); }
       parts.push(`It ${r[0]}${r[1] ? `, and ${r[1]}` : ""}`);
       if (!["best", "great", "brilliant"].includes(o.cls) && best && best.uci[0] !== m.uci) {
-        const bm = mateIn(best.score), br = goodReasons(bF).filter(x => !r.includes(x));
+        const bm = mateIn(best.score), br = bestWhy(goodReasons(bF).filter(x => !r.includes(x)));
         if (bm === 1) parts.push(`So close — ${best.san[0]} was checkmate right away!`);
         else if (bm && (best.score.mate > 0) === white) parts.push(`${best.san[0]} would have checkmated faster`);
         else parts.push(`${best.san[0]} was a tiny bit better${br.length ? ` — it ${br[0]}` : ""}`);
@@ -351,7 +361,7 @@
     if (bm && (best.score.mate > 0) === white) better = bm === 1 ? `${best.san[0]} was checkmate right away!` : `${best.san[0]} would have forced checkmate in ${bm}`;
     else if (qTrade) better = `Better was ${best.san[0]}, keeping the queens on and the attack going`;
     else {
-      const br = goodReasons(bF);
+      const br = bestWhy(goodReasons(bF));
       if (wrong.startsWith("This misses a chance")) better = `${best.san[0]} was the way to do it`;
       else if (bestSwing >= 2 && bestSwing > swing) better = `Better was ${best.san[0]}, which wins ${mark(amt(bestSwing), bestCaps.won)}`;
       else if (br.length) better = `Better was ${best.san[0]} — it ${br[0]}`;

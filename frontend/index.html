@@ -28,7 +28,8 @@ html,body{margin:0;background:var(--bg);color:var(--txt);font:14px/1.4 "Segoe UI
 .avatar{width:36px;height:36px;border-radius:3px;display:grid;place-items:center;font-weight:700;font-size:16px}
 .avatar.w{background:#e9e9e6;color:#312e2b}.avatar.b{background:#1b1a18;color:#e9e9e6;border:1px solid #4b4847}
 .pname{font-weight:600}.pelo{color:var(--mute);margin-left:4px}
-.material{color:var(--mute);font-size:13px;margin-left:6px;letter-spacing:-1px}
+.material{color:var(--mute);font-size:14px;font-weight:700;margin-left:8px;display:inline-flex;align-items:center;gap:3px;vertical-align:middle}
+.cgrp{display:inline-flex}.cpc{width:26px;height:26px;display:block;filter:drop-shadow(0 1px 1px rgba(0,0,0,.35))}.cpc+.cpc{margin-left:-13px}.cpc.b{filter:drop-shadow(0 0 1.2px rgba(255,255,255,.6)) drop-shadow(0 1px 1px rgba(0,0,0,.3))}
 .clockish{margin-left:auto;font-size:12px;color:var(--mute)}
 #board{display:block;border-radius:3px;user-select:none}
 .right{width:430px;max-width:100%;background:var(--panel);border-radius:8px;display:flex;flex-direction:column;overflow:hidden;height:calc(100vh - 36px);min-height:640px}
@@ -284,7 +285,9 @@ html.layout-phone .boardwrap{display:contents}
 html.layout-phone #ptop{order:1}html.layout-phone .evalbar{order:2}html.layout-phone #board{order:3}html.layout-phone #pbot{order:4}html.layout-phone #mstrip{order:5}
 html.layout-phone .player{height:42px;padding:0 12px;gap:8px}
 html.layout-phone .avatar{width:28px;height:28px;font-size:14px}.pname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
-html.layout-phone .material{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:38vw;font-size:11px}
+html.layout-phone .material{white-space:nowrap;overflow:hidden;min-width:0;flex-shrink:1;font-size:13px;gap:1px;margin-left:6px}
+html.layout-phone .cpc{width:23px;height:23px}html.layout-phone .cpc+.cpc{margin-left:-14px}
+html.layout-phone .clockish{display:none}
 html.layout-phone .evalbar{width:auto!important;height:7px!important;margin:0!important;border-radius:0}
 html.layout-phone .evalbar .white{top:0;bottom:0;height:100%!important;width:var(--evw,50%);transition:width .6s cubic-bezier(.2,.8,.2,1)!important}
 html.layout-phone .evalbar .lbl{display:none}
@@ -791,7 +794,7 @@ function buildPieceDefs(){ // decode each piece image once; the board reuses it 
 }
 let curPieces={}; // last drawn board
 function drawBoard(fen,last,badge,best,anim){
-  const b=parseFen(fen); let s="";
+  const b=parseFen(fen); let s="";window._bestUci=best||"";
   for(let r=0;r<8;r++)for(let f=0;f<8;f++){
     const sq="abcdefgh"[f]+(r+1),[x,y]=sqXY(sq),light=(f+r)%2===1;
     s+=`<rect x="${x}" y="${y}" width="45" height="45" fill="${light?"#ebecd0":"#779556"}"/>`;
@@ -876,7 +879,9 @@ function material(fen){const v={p:1,n:3,b:3,r:5,q:9};const b=parseFen(fen);let w
 const GLYPH={p:"♟",n:"♞",b:"♝",r:"♜",q:"♛"};
 function captured(fen,color){ // pieces of opposite color captured by `color`
   const start={p:8,n:2,b:2,r:2,q:1};const {cnt}=material(fen);let out="";
-  for(const t of ["q","r","b","n","p"]){const key=color==="w"?t:t.toUpperCase();const miss=Math.max(0,start[t]-(cnt[key]||0));out+=GLYPH[t].repeat(miss)}
+  // the real piece images, same set as the board; each kind overlaps into a little stack like chess.com
+  for(const t of ["q","r","b","n","p"]){const key=color==="w"?t:t.toUpperCase();const miss=Math.max(0,start[t]-(cnt[key]||0));
+    if(miss)out+=`<span class="cgrp">${`<img class="cpc ${key===key.toUpperCase()?"w":"b"}" src="${pimg(key)}" alt="${PIECE_ID[t]}">`.repeat(miss)}</span>`}
   return out;
 }
 function playerHTML(color,fen){
@@ -903,7 +908,24 @@ const MARKC=["#a874ff","#ff5ca8","#2f95ff"];
 // ---- the same highlights anywhere: find the pieces a piece of text names ("the bishop", "your queen",
 // "the d5 pawn", "c6 + d5") on the position it talks about. Only pieces that can be pinned down for sure get marked.
 const PN_T={king:"k",queen:"q",rook:"r",bishop:"b",knight:"n",pawn:"p"};
-function autoMarks(text,fen,last,hero){
+// a move named in the text ("h4", "Bxe5"): which position it is played from. Alternatives ("Better was h4",
+// "like Nf3") come from the position before the move; replies ("allows Bg5", "a free move to play h4") from after it.
+const ALTCTX=/(?:better was|was the way|should have played|would have|tiny bit better|like|instead of|anything else,?)\s*$/i;
+const ALTAFTER=/^\s*(?:was a tiny bit better|would have|was the way|was checkmate|was better|first)\b/i;
+function moveFrom(fen,san){try{const c=new Chess(fen),m=c.move(san.replace(/[+#]$/,""),{sloppy:true});return m?[m.from,m.to]:null}catch(e){return null}}
+function moveMarksIn(text,after,before){
+  const out=[],seen=new Set();let m;const re=new RegExp(SANRE.source,"g");
+  while((m=re.exec(text))){const san=m[3],a=m.index+m[0].length-san.length,b=m.index+m[0].length,pre=text.slice(Math.max(0,a-30),a);
+    const pawnOnly=/^[a-h][1-8][+#]?$/.test(san);
+    if(pawnOnly&&!m[1]&&!MOVECTX.test(pre.slice(-16)))continue;         // a bare square, not a move
+    if(/(?:then|line:|,)\s*$/i.test(pre))continue;                       // part of a longer line: no single position to show it on
+    const alt=ALTCTX.test(pre)||ALTAFTER.test(text.slice(b,b+40));
+    const order=alt?[before,after]:[after,before];let mv=null;
+    for(const f of order)if(f&&(mv=moveFrom(f,san)))break;
+    if(!mv)continue;const key=mv.join("");if(seen.has(key))continue;seen.add(key);
+    out.push({a,b,sqs:[mv[0]],mv})}
+  return out}
+function autoMarks(text,fen,last,hero,before){
   let c;try{c=new Chess(fen)}catch(e){return []}
   const out=[],lastTo=last?last.slice(2,4):null,lastP=lastTo?c.get(lastTo):null,other=s=>s==="w"?"b":"w";
   const all=t=>{const r=[];for(const f of "abcdefgh")for(let k=1;k<=8;k++){const p=c.get(f+k);if(p&&p.type===t)r.push({sq:f+k,color:p.color})}return r};
@@ -924,20 +946,31 @@ function autoMarks(text,fen,last,hero){
   while((m=R3.exec(text))){const f=m[1].toLowerCase();add(m.index,m.index+m[0].length,one(all("p").filter(p=>p.sq[0]===f),hero))}
   const R4=/\b[a-h][1-8](?:\s*(?:\+|&|and)\s*[a-h][1-8])+\b/g;
   while((m=R4.exec(text)))add(m.index,m.index+m[0].length,m[0].match(/[a-h][1-8]/g));
-  return out;
+  for(const k of moveMarksIn(text,fen,before))if(!out.some(x=>k.a<x.b&&x.a<k.b))out.push(k);
+  return out.sort((x,y)=>x.a-y.a);
 }
 // structured marks first, then anything autoMarks can add that doesn't overlap them; three at most
 function mergeMarks(a,b){const L=(a||[]).slice();for(const k of (b||[]))if(L.length<3&&!L.some(x=>k.a<x.b&&x.a<k.b))L.push(k);return L.sort((x,y)=>x.a-y.a)}
 const myColor=()=>isHero(H.White)&&!isHero(H.Black)?"w":isHero(H.Black)&&!isHero(H.White)?"b":null;
-function moveMarks(i){const m=D.moves[i];if(!m||!m.why)return [];if(m._mk&&m._mk.why===m.why)return m._mk.L;
-  const L=mergeMarks(m.marks,autoMarks(m.why,D.fens[i+1],m.uci,myColor()));m._mk={why:m.why,L};return L}
+function fixWhy(i){const m=D.moves[i];if(!m||!m.why||m._fx)return;m._fx=1;
+  // "...free move to play h4. Better was h4." names two different pawn moves the same way: say whose
+  const r=m.why.match(/free move to play ([^\s,.]+)/),side=i%2===0?"White":"Black";
+  if(r)m.why=m.why.replace(new RegExp("Better was "+r[1].replace(/[+]/g,"\\+")+"(?=[\\s,.—]|$)"),`${side} should have played ${r[1]} first`)}
+function moveMarks(i){const m=D.moves[i];if(!m||!m.why)return [];fixWhy(i);if(m._mk&&m._mk.why===m.why)return m._mk.L;
+  const L=mergeMarks(m.marks,autoMarks(m.why,D.fens[i+1],m.uci,myColor(),D.fens[i]));m._mk={why:m.why,L};return L}
 function markList(m){return (m&&m.marks||[]).filter(k=>k&&k.sqs&&k.sqs.length&&k.b>k.a).sort((a,b)=>a.a-b.a).filter((k,j,a)=>!j||k.a>=a[j-1].b).slice(0,3)}
 function markedWhy(m){if(m&&m.why==null&&m.text!=null)m={why:m.text,marks:m.marks};const L=markList(m);if(!L.length)return esc(m.why||"");let s="",at=0;
   L.forEach((k,j)=>{s+=esc(m.why.slice(at,k.a))+`<span class="hlm" style="--mc:${MARKC[j]}" data-k="${j}">${esc(m.why.slice(k.a,k.b))}</span>`;at=k.b});return s+esc(m.why.slice(at))}
 function drawMarks(m){const hl=document.getElementById("lyHl");if(!hl)return;let ly=document.getElementById("lyMk");
   if(!ly){ly=document.createElementNS("http://www.w3.org/2000/svg","g");ly.id="lyMk";hl.parentNode.insertBefore(ly,hl)}let s="";
-  markList(m).forEach((k,j)=>k.sqs.forEach(sq=>{const [x,y]=sqXY(sq);s+=`<rect class="mksq" x="${x+1.5}" y="${y+1.5}" width="42" height="42" rx="3" fill="${MARKC[j]}" fill-opacity=".38" stroke="${MARKC[j]}" stroke-width="3"/>`}));
-  ly.innerHTML=s}
+  let a="",hideBest=false;const best=window._bestUci||"";
+  markList(m).forEach((k,j)=>{
+    if(k.mv){const [f,to]=k.mv,[x,y]=sqXY(f);s+=`<rect class="mksq" x="${x+1.5}" y="${y+1.5}" width="42" height="42" rx="3" fill="${MARKC[j]}" fill-opacity=".3" stroke="${MARKC[j]}" stroke-width="3"/>`;
+      a+=`<g class="mksq">${arrow(f,to,MARKC[j],.92)}</g>`;if(best.slice(0,4)===f+to)hideBest=true;return}
+    k.sqs.forEach(sq=>{const [x,y]=sqXY(sq);s+=`<rect class="mksq" x="${x+1.5}" y="${y+1.5}" width="42" height="42" rx="3" fill="${MARKC[j]}" fill-opacity=".38" stroke="${MARKC[j]}" stroke-width="3"/>`})});
+  ly.innerHTML=s;
+  const top=document.getElementById("lyTop");if(top){let g=document.getElementById("lyMkA");if(!g){g=document.createElementNS("http://www.w3.org/2000/svg","g");g.id="lyMkA";top.parentNode.insertBefore(g,top)}g.innerHTML=a}
+  const ag=document.querySelector("#board .arrowg");if(ag)ag.style.display=hideBest?"none":""}
 function describe(i){ // i = index of move just played (0-based)
   const m=D.moves[i], num=Math.floor(i/2)+1, dot=i%2===0?".":"...";
   const n=CLS[m.cls].name, art=/^[AEIOU]/.test(n)?"an":"a";
@@ -962,7 +995,7 @@ function describe(i){ // i = index of move just played (0-based)
   }
   const after=D.evals[i+1];
   const chip=`<span class="evalchip ${after.w>=50?"wchip":""}">${esc(after.txt)}</span>`;
-  const why=m.why?`<div class="why">${markedWhy({why:m.why,marks:moveMarks(i)})}</div>`:"";
+  const mk=moveMarks(i),why=m.why?`<div class="why">${markedWhy({why:m.why,marks:mk})}</div>`:"";
   return hz(`<div style="display:flex;gap:8px;align-items:center">${iconSVG(m.cls,22)}<div style="flex:1">${chip}${head}${txt}</div></div>${why}${extra}`).replace(new RegExp(`<span class="mvref" data-p="${i+1}" role="link" tabindex="0">`,"g"),"<span>");
 }
 function tcLabel(){const m=(H.TimeControl||"").match(/^(\d+)(?:\+(\d+))?/);if(!m)return"";const b=+m[1],inc=+(m[2]||0);const mins=b/60;const kind=(b+40*inc)<180?"Bullet":(b+40*inc)<600?"Blitz":(b+40*inc)<3600?"Rapid":"Classical";return `${mins>=1?Math.round(mins*10)/10+" min":b+" sec"}${inc?" + "+inc:""} ${kind}`}
@@ -1048,13 +1081,14 @@ function sanWords(san){
 const SANRE=/(?:\b(\d+)\.(?:\.\.)?\s?)?(\.\.\.)?\b(O-O-O|O-O|[KQRBN][a-h]?[1-8]?x?[a-h][1-8](?:=[QRBN])?[+#]?|[a-h]x[a-h][1-8](?:=[QRBN])?[+#]?|[a-h][1-8](?:=[QRBN])?[+#]?)(?![\w=])/g;
 const MOVECTX=/(?:\bwith|\bplayed|\bplay|\bwas|\blike|\ballows|\bafter|\bthen|\bmissed|\bpunished|\bline:|\bhere:|,|\()\s*$/i;
 function hz(html){ // rewrite chess notation inside text (never inside tags, never twice) as words
-  let skip=0;
+  let skip=0,prevTxt="",inHl=false;
   return String(html).split(/(<[^>]*>)/).map(part=>{
-    if(part.startsWith("<")){ if(/^<span class="mvw"/.test(part))skip++; else if(skip&&part==="</span>")skip--; return part; }
+    if(part.startsWith("<")){ inHl=/^<span class="hlm"/.test(part); if(/^<span class="mvw"/.test(part))skip++; else if(skip&&part==="</span>")skip--; return part; }
     if(skip)return part;
+    const lead=inHl?prevTxt.slice(-16):"";prevTxt=part;inHl=false;
     let out=part.replace(SANRE,(all,num,dots,san,off,str)=>{
       const pawnOnly=/^[a-h][1-8][+#]?$/.test(san);
-      if(pawnOnly&&!num&&!MOVECTX.test(str.slice(Math.max(0,off-16),off)))return all;
+      if(pawnOnly&&!num&&!MOVECTX.test((lead+str.slice(0,off)).slice(-16)))return all;
       let w=sanWords(san); if(/^\s+(?:was|is|would have been)\s+checkmate/.test(str.slice(off+all.length)))w=w.replace(/, checkmate$/,"");
       if(!num)return `<span class="mvw">${w}</span>`;
       const p=2*(+num)-(/^\d+\.\.\./.test(all)?0:1);

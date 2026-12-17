@@ -359,6 +359,8 @@
     }
     const r0 = rank(p.score), r1 = rank(next.score);
     const swingS = r0 !== r1 ? `${side} goes from ${feel(r0)} to ${feel(r1)}` : "";
+    if (reply && best && wrong.includes(`free move to play ${reply.san[0]}`) && better.startsWith(`Better was ${best.san[0]}`) && best.san[0] === reply.san[0])
+      better = better.replace(`Better was ${best.san[0]}`, `${side} should have played ${best.san[0]} first`);
     if (o.cls === "miss") return finish([`So close! ${opp}'s last move left an opening`, better, swingS]);
     return finish([wrong, better, swingS]);
   }

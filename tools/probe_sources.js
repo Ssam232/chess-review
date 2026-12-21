@@ -1,16 +1,15 @@
-// One-off probe: does the live-by-time-control endpoint support cheap conditional requests? (not part of the app)
-const U = "ssam232";
+// One-off probe: where does Streamlit serve the app's static review files, and how fresh are they? (not part of the app)
+const base = "https://chess-reviewer.streamlit.app";
+const paths = ["/~/+/component/__main__.chess_review/reviews/index.json", "/component/__main__.chess_review/reviews/index.json",
+  "/~/+/component/app.chess_review/reviews/index.json", "/component/app.chess_review/reviews/index.json",
+  "/~/+/component/chess_review/reviews/index.json", "/~/+/app/static/reviews/index.json"];
 (async () => {
-  for (const tc of ["600/0", "300/0"]) {
-    const u = `https://api.chess.com/pub/player/${U}/games/live/${tc}`, H = { "User-Agent": "chess-review/1.0 (github.com/Ssam232/chess-review)" };
-    const t0 = Date.now(), r = await fetch(u, { headers: H }), t = await r.text();
-    const et = r.headers.get("etag"), lm = r.headers.get("last-modified");
-    console.log(`${tc}: ${r.status} ${t.length}B in ${Date.now() - t0}ms etag=${et} lm=${lm} enc=${r.headers.get("content-encoding")}`);
-    for (const [name, h] of [["etag", et && { "If-None-Match": et }], ["lm", lm && { "If-Modified-Since": lm }]]) {
-      if (!h) continue; const t1 = Date.now(), r2 = await fetch(u, { headers: { ...H, ...h } }); const b = await r2.text();
-      console.log(`   conditional ${name}: ${r2.status} ${b.length}B in ${Date.now() - t1}ms`);
-    }
-    const j = JSON.parse(t), last = j.games[j.games.length - 1];
-    console.log(`   games=${j.games.length} last end=${new Date(last.end_time * 1000).toISOString()} has pgn=${!!last.pgn} uuid=${last.uuid}`);
-  }
+  let hit = null;
+  for (const p of paths) { try { const r = await fetch(base + p + "?t=" + Date.now()); const t = await r.text(); const ok = r.ok && t.startsWith("{");
+    console.log(`${r.status} ${ok ? "JSON" : "-"} ${t.length}B ${p}`); if (ok && !hit) hit = p; } catch (e) { console.log("ERR " + p + " " + e.message); } }
+  if (!hit) return;
+  const want = process.env.WANT; const t0 = Date.now();
+  for (let i = 0; i < 40; i++) { const r = await fetch(base + hit + "?t=" + Date.now()); const j = await r.json().catch(() => null);
+    const n = j && j.games ? j.games.length : -1, has = j && JSON.stringify(j).includes(want);
+    console.log(`[${((Date.now() - t0) / 1000).toFixed(0)}s] games=${n} marker=${has}`); if (has) break; await new Promise(r => setTimeout(r, 5000)); }
 })();

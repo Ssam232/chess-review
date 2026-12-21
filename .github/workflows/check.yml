@@ -1,0 +1,14 @@
+name: Check for missing games
+on:
+  workflow_dispatch:
+  push:
+    paths: [".github/workflows/check.yml"]
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tools/check_missing.js

@@ -1450,8 +1450,17 @@ const SRVCACHE=new Map();
 async function fetchServerReview(g){if(SRVCACHE.has(g.file))return SRVCACHE.get(g.file);const r=await fetch("reviews/"+g.file);if(!r.ok)throw new Error("That review couldn't be loaded");const D=await r.json();SRVCACHE.set(g.file,D);return D}
 async function openServerGame(g){try{const D=await fetchServerReview(g);closeModal("importModal");closeModal("libModal");closeModal("progModal");loadGame(D);return true}catch(e){alertBox(e.message);return false}}
 loadServer();
-setInterval(()=>{if(document.visibilityState==="visible")loadServer()},60000);
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")loadServer()});
+// new games: the watcher checks chess.com every 15 s and publishes within seconds; here a tiny latest.json is
+// checked every 6 s (and the moment you come back to the app), and the big index only reloads when it changed
+let LATEST=null;
+async function checkLatest(){try{const r=await fetch("reviews/latest.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const j=await r.json();
+  if(SERVER&&j.updated&&j.updated!==SERVER.updated){const was=new Set(serverGames().map(g=>g.file));await loadServer();
+    const n=j.newest;if(LATEST&&n&&n.file&&!was.has(n.file)){const me=String((SERVER&&SERVER.user)||"").toLowerCase(),opp=String(n.white||"").toLowerCase()===me?n.black:n.white;alertBox(`Your game vs ${opp} is analyzed and ready`,"ok")}}
+  LATEST=j}catch(e){}}
+setInterval(()=>{if(document.visibilityState==="visible")checkLatest()},6000);
+setInterval(()=>{if(document.visibilityState==="visible")loadServer()},300000);
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkLatest()});
+window.addEventListener("focus",checkLatest);
 function libEntries(){const list=libLoad();if(!list.some(x=>x.id==="sample"))list.push({id:"sample",D:SAMPLE,builtin:true});return list}
 
 

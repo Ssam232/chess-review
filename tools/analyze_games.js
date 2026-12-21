@@ -16,7 +16,9 @@
      ENGINES         engines to run side by side                 (default: CPU count, at most 4)
      MOCK_GAMES      path to a JSON file shaped like a chess.com archive, for offline testing
      WATCH           1 = keep running: check chess.com every POLL_SECONDS and save each new review right away
-     POLL_SECONDS    how often the watcher checks for new games  (default 240)
+     POLL_SECONDS    how often the watcher checks for new games  (default 15). Each check asks chess.com's per-time-control
+                     lists (fresh within seconds of a game ending; unchanged ones answer "304 not modified", so it's cheap).
+                     The monthly archive lags by up to an hour or more, so it's only a backstop every FULL_MINUTES (default 10).
      WATCH_MINUTES   how long one watcher runs before starting its replacement (default 340; GitHub stops jobs at 6 h)
      APP_URL         if set, the watcher also opens the Streamlit app every KEEPALIVE_MINUTES so it never sleeps
      KEEPALIVE_MINUTES                                           (default 60; Streamlit sleeps apps after 12 h)
@@ -96,6 +98,23 @@ async function getJSON(url, tries = 4) {
   }
   throw new Error("chess.com could not be reached");
 }
+// chess.com's monthly archive is cached (often 30–60+ minutes behind). The per-time-control lists
+// (/games/live/600/0 etc.) update within seconds and support ETags, so those are what the fast check uses.
+const TCS = new Set(["600/0", "300/0", "60/0"]), ETAGS = {}, LIVE = {};
+const tcKey = tc => { const m = String(tc || "").match(/^(\d+)(?:\+(\d+))?$/); return m ? `${m[1]}/${m[2] || 0}` : null; };
+async function liveGames() {
+  let changed = false; const out = [];
+  for (const tc of TCS) {
+    const u = `https://api.chess.com/pub/player/${USER.toLowerCase()}/games/live/${tc}`;
+    try {
+      const r = await fetch(u, { headers: { "User-Agent": `chess-review-bot/1.0 (personal game review for ${USER})`, ...(ETAGS[u] ? { "If-None-Match": ETAGS[u] } : {}) } });
+      if (r.status === 304) { out.push(...(LIVE[u] || [])); continue; }
+      if (!r.ok) { if (r.status === 404) LIVE[u] = []; continue; }
+      const j = await r.json(); ETAGS[u] = r.headers.get("etag"); LIVE[u] = (j.games || []).slice(-25); changed = true; out.push(...LIVE[u]);
+    } catch (e) { out.push(...(LIVE[u] || [])); }
+  }
+  return { games: out, changed };
+}
 async function recentGames(sinceSec) {
   if (process.env.MOCK_GAMES) return JSON.parse(fs.readFileSync(process.env.MOCK_GAMES, "utf8")).games;
   const { archives = [] } = await getJSON(`https://api.chess.com/pub/player/${USER.toLowerCase()}/games/archives`);
@@ -103,6 +122,7 @@ async function recentGames(sinceSec) {
   const months = archives.filter(u => { const m = u.match(/(\d{4})\/(\d{2})$/); return m && (+m[1]) * 12 + (+m[2] - 1) >= first; });
   const games = [];
   for (const u of months) games.push(...((await getJSON(u)).games || []));
+  for (const g of games) { const k = g.rules === "chess" && g.time_class !== "daily" && tcKey(g.time_control); if (k) TCS.add(k); } // follow any time control he plays
   return games;
 }
 
@@ -115,6 +135,9 @@ function writeIndex(idx) {
   idx.games.sort((a, b) => b.end - a.end);
   const tmp = path.join(OUT, "index.json.tmp");
   fs.writeFileSync(tmp, JSON.stringify(idx)); fs.renameSync(tmp, path.join(OUT, "index.json"));
+  // a tiny file the app checks every few seconds, so it only downloads the big index when something changed
+  const g = idx.games[0] || {};
+  fs.writeFileSync(path.join(OUT, "latest.json"), JSON.stringify({ updated: idx.updated, count: idx.games.length, newest: { gid: g.gid, file: g.file, end: g.end, white: g.white, black: g.black } }));
 }
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -129,16 +152,22 @@ async function engines() {
 }
 
 // one check: find games we haven't analyzed yet and analyze them, newest first
-async function pass(sinceSec, deadline) {
-  sync(); // start from what's on GitHub, so two runs never fight over the index
-  fs.mkdirSync(OUT, { recursive: true });
-  const idx = readIndex(), done = new Set(idx.games.map(g => g.id));
-  const all = await recentGames(sinceSec);
-  const todo = all
+const urlId = u => String(u || "").split("/").pop();
+async function pass(sinceSec, deadline, fast) {
+  // fast: only the fresh per-time-control lists, and nothing at all happens unless one of them changed
+  let all;
+  if (fast) { const r = await liveGames(); if (!r.changed) return 0; all = r.games; } else all = (await recentGames(sinceSec)).concat((await liveGames()).games);
+  const fresh = idx => { const done = new Set(idx.games.flatMap(g => [g.id, urlId(g.url)])); return all
     .filter(g => (g.rules || "chess") === "chess" && g.pgn && (g.end_time || 0) >= sinceSec)
     .filter(g => [g.white && g.white.username, g.black && g.black.username].some(n => n && n.toLowerCase() === USER.toLowerCase()))
-    .map(g => ({ ...g, id: String(g.uuid || (g.url || "").split("/").pop()) }))
-    .filter(g => !done.has(g.id))
+    .map(g => ({ ...g, id: String(g.uuid || urlId(g.url)) }))
+    .filter(g => !done.has(g.id) && !done.has(urlId(g.url))); };
+  if (fast && !fresh(readIndex()).length) return 0;
+  sync(); // start from what's on GitHub, so two runs never fight over the index
+  fs.mkdirSync(OUT, { recursive: true });
+  const idx = readIndex();
+  const seen = new Set();
+  const todo = fresh(idx).filter(g => !seen.has(urlId(g.url)) && seen.add(urlId(g.url)))
     .sort((a, b) => b.end_time - a.end_time); // newest first, so your latest game is always ready first
   if (!todo.length) { if (!fs.existsSync(path.join(OUT, "index.json"))) writeIndex(idx); return 0; }
   log(`${USER}: ${todo.length} new game${todo.length === 1 ? "" : "s"} (${idx.games.length} already analyzed)`);
@@ -193,7 +222,7 @@ const supersededBy = () => otherRuns().find(r => r.databaseId > ME && r.event !=
 
 (async () => {
   const start = Date.now(), WATCH = process.env.WATCH === "1";
-  const POLL = +(process.env.POLL_SECONDS || 240) * 1000;
+  const POLL = +(process.env.POLL_SECONDS || 15) * 1000, FULL = +(process.env.FULL_MINUTES || 10) * 60e3;
   const deadline = start + (WATCH ? +(process.env.WATCH_MINUTES || 340) * 60e3 : MAX_MS);
   if (WATCH) {
     if (EVENT === "schedule" && otherRuns().length) { log("The watcher is already running. Nothing to do."); return; }
@@ -208,12 +237,12 @@ const supersededBy = () => otherRuns().find(r => r.databaseId > ME && r.event !=
   const KA = +(process.env.KEEPALIVE_MINUTES || 60) * 60e3; let lastKA = Date.now();
   const keepAwake = () => { if (!process.env.APP_URL) return; lastKA = Date.now();
     try { execSync(`node ${JSON.stringify(path.join(__dirname, "keep_awake.js"))}`, { stdio: "inherit", timeout: 6 * 60e3 }); } catch (e) { log("keep-awake visit didn't confirm the app this time"); } };
+  let lastFull = Date.now(), lastSup = Date.now();
   while (Date.now() + POLL < deadline) {
-    for (let waited = 0; waited < POLL; waited += 60000) {
-      await sleep(Math.min(60000, POLL - waited));
-      const s = supersededBy(); if (s) { log(`a newer run (${s.databaseId}) took over`); shutdown(0); return; }
-    }
-    try { await pass(Math.floor(Date.now() / 1000) - 2 * 86400, deadline); }
+    await sleep(POLL);
+    if (Date.now() - lastSup >= 60e3) { lastSup = Date.now(); const s = supersededBy(); if (s) { log(`a newer run (${s.databaseId}) took over`); shutdown(0); return; } }
+    const full = Date.now() - lastFull >= FULL; if (full) lastFull = Date.now();
+    try { await pass(Math.floor(Date.now() / 1000) - 2 * 86400, deadline, !full); }
     catch (e) { log("check failed, trying again next time:", e.message); }
     if (Date.now() - lastKA >= KA) keepAwake();
   }

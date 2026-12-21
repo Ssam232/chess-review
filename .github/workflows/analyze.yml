@@ -80,7 +80,7 @@ jobs:
           BACKFILL_DAYS: ${{ inputs.days || '120' }}
           DEPTH: "18"
           WATCH: "1"
-          POLL_SECONDS: "240"
+          POLL_SECONDS: "15"
           WATCH_MINUTES: "330"
           APP_URL: https://chess-reviewer.streamlit.app/
           KEEPALIVE_MINUTES: "60"

@@ -1837,15 +1837,15 @@ Notable moves with the coach's notes: ${JSON.stringify(moves.slice(0,30))}`;
 })();
 function relTime(s){const d=Date.now()/1000-s;return d<90?"just now":d<3600?Math.round(d/60)+" min ago":d<86400?Math.round(d/3600)+" h ago":Math.round(d/86400)+" d ago"}
 function recentRows(list,a){
-  const key=JSON.stringify([a.error,a.recent&&a.recent.map(g=>g.id+(serverGames().some(x=>x.id===String(g.id))?"r":""))]);
+  const key=JSON.stringify([a.error,a.recent&&a.recent.map(g=>g.id+(srvFind(g)?"r":""))]);
   if(list.dataset.key===key&&list.children.length)return; list.dataset.key=key; // nothing changed: leave the list alone
   if(a.error){list.innerHTML=`<div class="rc-msg">${esc(a.error)}</div>`;return}
   if(!a.recent){list.innerHTML='<div class="rc-skel fx-skel"></div><div class="rc-skel fx-skel"></div><div class="rc-skel fx-skel"></div>';return}
   if(!a.recent.length){list.innerHTML=`<div class="rc-msg">No recent games found for ${esc(a.user||HERO)}.</div>`;return}
   list.innerHTML=a.recent.slice(0,list.id==="spRcList"?5:12).map((g,i)=>{const r=g.result||"draw",opp=g.heroColor==="b"?g.white:g.black,oppElo=g.heroColor==="b"?g.whiteElo:g.blackElo;
-    const sg=serverGames().find(x=>x.id===String(g.id)),acc=sg&&sg.summary.accuracy?sg.summary.accuracy[g.heroColor==="b"?1:0]:null;
+    const sg=srvFind(g),acc=sg&&sg.summary.accuracy?sg.summary.accuracy[g.heroColor==="b"?1:0]:null;
     return `<button type="button" class="rc-item rc-in" style="--i:${i}" data-i="${i}"><span class="rc-res ${r}">${r==="win"?"W":r==="loss"?"L":"D"}</span><span class="rc-main"><b>vs ${esc(opp)} <span class="rc-sub">(${esc(oppElo)})</span></b><span class="rc-sub">${esc(g.timeClass||"")} · ${g.heroColor==="b"?"Black":"White"} · ${esc(relTime(g.end||0))}${acc!=null?` · ${acc}% accuracy`:""}</span></span>${sg?`<span class="rc-go ready">${FX.CHECK}Ready</span>`:`<span class="rc-go">${i===0?"Analyze latest":"Analyze"}</span>`}</button>`}).join("");
-  list.querySelectorAll(".rc-item").forEach(b=>b.onclick=()=>{const g=a.recent[+b.dataset.i];const sg=serverGames().find(x=>x.id===String(g.id));if(sg){openServerGame(sg);return}try{const pg=Analyzer.parseGame(g.pgn);closeModal("importModal");runAnalysis(pg,+document.getElementById("depthIn").value||18)}catch(err){alertBox(err.message)}});
+  list.querySelectorAll(".rc-item").forEach(b=>b.onclick=()=>{const g=a.recent[+b.dataset.i];const sg=srvFind(g);if(sg){openServerGame(sg);return}try{const pg=Analyzer.parseGame(g.pgn);closeModal("importModal");runAnalysis(pg,+document.getElementById("depthIn").value||18)}catch(err){alertBox(err.message)}});
 }
 // ---- recent games: shown at once from the background reviews, then topped up straight from chess.com
 let LIVE=null,LIVE_FAIL=false,LIVE_BUSY=false;
@@ -1861,11 +1861,14 @@ async function fetchLive(){ // this month and last month, side by side
   return a.concat(b).filter(g=>(g.rules||"chess")==="chess"&&g.pgn&&[g.white&&g.white.username,g.black&&g.black.username].some(n=>n&&n.toLowerCase()===u))
     .sort((x,y)=>y.end_time-x.end_time).slice(0,12).map(ccGame);
 }
-function srvRecent(){return serverGames().map(g=>({id:String(g.id),white:g.white,black:g.black,whiteElo:g.whiteElo,blackElo:g.blackElo,heroColor:g.heroColor,
+const gnum=g=>{const n=String((g&&g.url)||"").split("/").pop();return n||String(g&&g.id||"")};
+function srvFind(g){const k=gnum(g);return serverGames().find(x=>gnum(x)===k||x.id===String(g.id))}
+window.srvFind=srvFind;
+function srvRecent(){return serverGames().map(g=>({id:String(g.id),url:g.url||"",white:g.white,black:g.black,whiteElo:g.whiteElo,blackElo:g.blackElo,heroColor:g.heroColor,
   result:(g.summary&&g.summary.heroResult)||"draw",timeClass:g.timeClass||tcOf(g.summary||{}),end:g.end||0}))}
 function mergedRecent(){
   const st=(window.ST&&window.ST.args&&window.ST.args.recent)||null,map=new Map();
-  for(const src of [LIVE,st,srvRecent()])for(const g of (src||[]))if(!map.has(g.id))map.set(g.id,g);
+  for(const src of [LIVE,st,srvRecent()])for(const g of (src||[])){const k=gnum(g);if(!map.has(k))map.set(k,g)}
   if(!map.size)return (LIVE||st)?[]:null;
   return [...map.values()].sort((a,b)=>b.end-a.end).slice(0,12);
 }
@@ -1892,7 +1895,7 @@ function onStreamlitArgs(a){
   renderRecent();
   if(a.autoload&&a.autoload.pgn&&!analyzing){let seen=[];try{seen=JSON.parse(sessionStorage.getItem("gr-auto")||"[]")}catch(e){}
     if(!seen.includes(a.autoload.id)){seen.push(a.autoload.id);try{sessionStorage.setItem("gr-auto",JSON.stringify(seen))}catch(e){}
-      (async()=>{if(serverReady)await serverReady;const sg=serverGames().find(x=>x.id===String(a.autoload.id));if(sg&&await openServerGame(sg))return;
+      (async()=>{if(serverReady)await serverReady;const sg=srvFind(a.autoload);if(sg&&await openServerGame(sg))return;
         try{const g=Analyzer.parseGame(a.autoload.pgn);setTimeout(()=>runAnalysis(g,18),300)}catch(e){alertBox(e.message)}})()}}
 }
 document.getElementById("rcRefresh").onclick=refreshRecent;document.getElementById("spRefresh").onclick=refreshRecent;

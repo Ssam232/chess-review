@@ -132,7 +132,7 @@ if qp.get("pgn"):
     args["autoload"] = {"id": "pgn:" + str(hash(qp.get("pgn"))), "pgn": qp.get("pgn")}
 elif qp.get("latest") in {"1", "true", "yes"} and args.get("recent"):
     newest = args["recent"][0]
-    args["autoload"] = {"id": newest["id"], "pgn": newest["pgn"]}
+    args["autoload"] = {"id": newest["id"], "pgn": newest["pgn"], "url": newest.get("url", "")}
 
 FRONTEND = pathlib.Path(__file__).parent / "frontend"
 chess_review = components.declare_component("chess_review", path=str(FRONTEND))

@@ -1861,7 +1861,7 @@ async function fetchLive(){ // this month and last month, side by side
   return a.concat(b).filter(g=>(g.rules||"chess")==="chess"&&g.pgn&&[g.white&&g.white.username,g.black&&g.black.username].some(n=>n&&n.toLowerCase()===u))
     .sort((x,y)=>y.end_time-x.end_time).slice(0,12).map(ccGame);
 }
-const gnum=g=>{const n=String((g&&g.url)||"").split("/").pop();return n||String(g&&g.id||"")};
+function gnum(g){const n=String((g&&g.url)||"").split("/").pop();return n||String(g&&g.id||"")}
 function srvFind(g){const k=gnum(g);return serverGames().find(x=>gnum(x)===k||x.id===String(g.id))}
 window.srvFind=srvFind;
 function srvRecent(){return serverGames().map(g=>({id:String(g.id),url:g.url||"",white:g.white,black:g.black,whiteElo:g.whiteElo,blackElo:g.blackElo,heroColor:g.heroColor,

@@ -362,12 +362,12 @@
     const bVs = {}; fm.filter(x => x.g.heroColor === "b" && x.f[0]).forEach(x => (bVs[x.f[0]] = bVs[x.f[0]] || []).push(x.g));
     const ops = Object.entries(S.openings).map(([k, e]) => ({ side: k.split("|")[0], name: k.split("|")[1], n: e.n, s: e.pts / e.n })).filter(o => o.name !== "Unknown");
     const themes = Object.entries(S.themes).map(([k, L]) => ({ k, L, t: THEMES.find(t => t.k === k) })).filter(x => x.k !== "tempo").sort((a, b) => b.L.length - a.L.length);
-    const tcs = Object.entries(byTc).filter(([k, L]) => k !== "other" && L.length >= 3).map(([k, L]) => ({ k, n: L.length, s: scoreOf(L), acc: avg(L.map(accOf).filter(x => x != null)) }));
+    const tcs = Object.entries(byTc).filter(([k, L]) => k !== "other" && L.length >= 15).map(([k, L]) => ({ k, n: L.length, s: scoreOf(L), acc: avg(L.map(accOf).filter(x => x != null)) }));
 
     // ---- what's working
     const good = [];
     if (phases.length >= 2 && phases[0].v - phases[phases.length - 1].v >= 4) good.push({ t: `Your ${PHNAME[phases[0].k].toLowerCase()} is your strongest phase`, e: `${phases[0].v.toFixed(0)}% accuracy on average, against ${phases[phases.length - 1].v.toFixed(0)}% in the ${PHNAME[phases[phases.length - 1].k].toLowerCase()}.` });
-    const bestOp = ops.filter(o => o.n >= 3 && o.s >= .6).sort((a, b) => b.s - a.s || b.n - a.n)[0];
+    const bestOp = ops.filter(o => o.n >= 6 && o.s >= .6).sort((a, b) => b.s - a.s || b.n - a.n)[0];
     if (bestOp) good.push({ t: `The ${bestOp.name} works for you as ${bestOp.side}`, e: `${Math.round(bestOp.s * bestOp.n * 2) / 2} points from ${bestOp.n} games. Keep playing it.` });
     const bestTc = tcs.slice().sort((a, b) => b.s - a.s)[0];
     if (bestTc && tcs.length > 1 && bestTc.s >= .5) good.push({ t: `${bestTc.k[0].toUpperCase() + bestTc.k.slice(1)} suits you best`, e: `You score ${pct(bestTc.s * bestTc.n, bestTc.n)}% there over ${bestTc.n} games.` });
@@ -381,7 +381,7 @@
     const bad = [];
     for (const th of themes.slice(0, 2)) { const ex = th.L[th.L.length - 1]; bad.push({ t: th.t.label, e: `${th.L.length} time${th.L.length === 1 ? "" : "s"} in your games. ${th.t.tip}`, g: ex.g, ply: ex.km.ply }); }
     if (phases.length >= 2 && phases[0].v - phases[phases.length - 1].v >= 4) { const w = phases[phases.length - 1]; bad.push({ t: `The ${PHNAME[w.k].toLowerCase()} costs you the most`, e: `${w.v.toFixed(0)}% accuracy there on average.` }); }
-    const worstOp = ops.filter(o => o.n >= 3 && o.s <= .35).sort((a, b) => a.s - b.s)[0];
+    const worstOp = ops.filter(o => o.n >= 6 && o.s <= .35).sort((a, b) => a.s - b.s)[0];
     if (worstOp) bad.push({ t: `The ${worstOp.name} as ${worstOp.side} isn't working`, e: `${Math.round(worstOp.s * worstOp.n * 2) / 2} points from ${worstOp.n} games.` });
     const worstTc = tcs.slice().sort((a, b) => a.s - b.s)[0];
     if (worstTc && tcs.length > 1 && bestTc && bestTc.s - worstTc.s >= .2) bad.push({ t: `${worstTc.k[0].toUpperCase() + worstTc.k.slice(1)} is your weakest time control`, e: `${pct(worstTc.s * worstTc.n, worstTc.n)}% score over ${worstTc.n} games${worstTc.acc != null ? `, ${worstTc.acc.toFixed(0)}% accuracy` : ""}.` });

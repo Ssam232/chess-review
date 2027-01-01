@@ -44,7 +44,7 @@ Then open http://localhost:8501.
 ## Good to know
 
 - Free Streamlit apps go to sleep after a few days without visits. The first visit after that shows a "wake up" button and takes about 30 seconds.
-- chess.com usually lists a game within seconds of it ending, but it can occasionally lag by a few minutes. If your latest game isn't there yet, tap **Refresh** or paste the PGN.
+- chess.com's public lists run a few minutes behind (measured Jan 1 2027: the month's list is up to about 6 minutes old), so expect a finished game to show up in roughly 3 to 7 minutes. If your latest game isn't there yet, tap **Refresh** or paste the PGN.
 - The chess engine runs in the visitor's browser, so the server does almost nothing and the free tier is plenty.
 - Reviews, puzzle progress and lessons are saved in **that browser**. To keep the same history on another device, use the version inside Claude, which saves to your game log.
 - The AI-written debriefs ("Get the coach's take", "Write a full coaching report") only appear when the app runs inside Claude.

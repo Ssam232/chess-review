@@ -377,8 +377,8 @@ html.layout-phone .player{height:30px;padding:0 10px}
 html.layout-phone .avatar{width:24px;height:24px;font-size:12px}
 html.layout-phone #mstrip{padding:4px 6px}
 html.layout-phone #mstrip .ms{padding:4px 7px;font-size:13.5px}
-html.layout-phone{--navh:48px;--tabh:52px}
-html.layout-phone .nav button{height:38px}
+html.layout-phone{--navh:55px;--tabh:52px}
+html.layout-phone .nav button{height:44px;min-height:44px}
 html.layout-phone .nav{padding:5px 8px}
 /* the coach moves into the board column on phones: fixed height so the board never jumps */
 html.layout-phone .boardcol>.coach{order:6;display:flex;min-height:var(--coachh,128px);height:auto;padding:8px 10px;gap:8px;background:#262522;border-bottom:1px solid #3c3a37;overflow:visible;align-items:flex-start}
@@ -1165,7 +1165,7 @@ function assessGame(){
   const punishedN=oppErr.filter(({i})=>D.moves[i+1]&&["best","excellent","great","brilliant"].includes(D.moves[i+1].cls)).length;
   if(oppErr.length) well.push(`${Pc} punished ${punishedN} of ${O}'s ${oppErr.length} big mistake${oppErr.length>1?"s":""} straight away.`);
   const great=D.moves.map((m,i)=>({m,i})).filter(({m,i})=>sideOf(i)===me&&["great","brilliant"].includes(m.cls))[0];
-  if(great) well.push({ply:great.i+1,label:lab(great.i),text:`Great find. ${first(great.m.why)}`});
+  if(great) well.push({ply:great.i+1,label:lab(great.i),text:`Great find. ${firstReason(great.m.why)}`});
   // ---- what to work on
   const errs=D.moves.map((m,i)=>({m,i})).filter(({m,i})=>sideOf(i)===me&&["blunder","mistake","miss"].includes(m.cls))
     .sort((a,b)=>(b.m.w_before-b.m.w_after)-(a.m.w_before-a.m.w_after));
@@ -1195,6 +1195,8 @@ function missedMatesFor(side){
   });
   return out;
 }
+// the first sentence that says something: skips openers like "So close!" and "Great find."
+function firstReason(t){const L=(t||"").split(/(?<=[.!?])\s/);return L.find(s=>!/^(?:So close!|Great find\.|The only good move here!|Oops!|Careful!|Wow\b.*|(?:White|Black)'s last move left an opening\.)$/.test(s))||L[0]}
 // what the coach says before move 1: the debrief, with every move it mentions one tap away
 function startHTML(A){
   const meta=[tcLabel(),H.Date&&H.Date!=="????.??.??"?esc(H.Date):""].filter(Boolean).join(" · ");
@@ -1202,7 +1204,7 @@ function startHTML(A){
   return `<div class="st-meta"><b>${esc(H.White)}</b> vs <b>${esc(H.Black)}</b>${meta?" · "+meta:""}</div>`
     // the full story is in the Report tab on bigger screens, so the bubble keeps to the headline and the moves
     +hz(`<div class="as-head">${esc(A.head)}</div>${window.PLATFORM&&PLATFORM.isPhone?`<div class="why">${esc(A.story.join(" "))}</div>`:""}`
-    +(look.length?`<div class="st-sub">Moves worth a look</div><ul class="st-list">${look.map(x=>`<li class="mvref" data-p="${x.ply}" role="link" tabindex="0"><b>${esc(x.label)}</b> ${esc((x.text||"").split(/(?<=[.!?])\s/)[0])}</li>`).join("")}</ul>`:""))
+    +(look.length?`<div class="st-sub">Moves worth a look</div><ul class="st-list">${look.map(x=>`<li class="mvref" data-p="${x.ply}" role="link" tabindex="0"><b>${esc(x.label)}</b> ${esc(firstReason(x.text))}</li>`).join("")}</ul>`:""))
     +coachPanel()+`<div class="bestline">Tap a move to jump to it · press ▶ to go move by move</div>`;
 }
 // ---- coached games: what happened (undos, hints) and what to do next, each with a button
@@ -1453,12 +1455,11 @@ loadServer();
 // new games: the watcher checks chess.com every 15 s and publishes within seconds; here a tiny latest.json is
 // checked every 6 s (and the moment you come back to the app), and the big index only reloads when it changed
 let LATEST=null;
-async function checkLatest(){try{const r=await fetch("reviews/latest.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const j=await r.json();
+async function checkLatest(){if(!SERVER){await loadServer();return}try{const r=await fetch("reviews/latest.json?t="+Date.now(),{cache:"no-store"});if(!r.ok)return;const j=await r.json();
   if(SERVER&&j.updated&&j.updated!==SERVER.updated){const was=new Set(serverGames().map(g=>g.file));await loadServer();
     const n=j.newest;if(LATEST&&n&&n.file&&!was.has(n.file)){const me=String((SERVER&&SERVER.user)||"").toLowerCase(),opp=String(n.white||"").toLowerCase()===me?n.black:n.white;alertBox(`Your game vs ${opp} is analyzed and ready`,"ok")}}
   LATEST=j}catch(e){}}
 setInterval(()=>{if(document.visibilityState==="visible")checkLatest()},6000);
-setInterval(()=>{if(document.visibilityState==="visible")loadServer()},300000);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")checkLatest()});
 window.addEventListener("focus",checkLatest);
 function libEntries(){const list=libLoad();if(!list.some(x=>x.id==="sample"))list.push({id:"sample",D:SAMPLE,builtin:true});return list}
@@ -1700,7 +1701,7 @@ function accChart(games){
   let s=`<svg viewBox="0 0 ${W} ${Hh}" class="pg-chart" role="img" aria-label="Accuracy per game">`;
   for(const v of [50,75,100])s+=`<line x1="${pad}" x2="${W-pad}" y1="${y(v)}" y2="${y(v)}" stroke="#3c3a37"/><text x="4" y="${y(v)+4}" fill="#8b8987" font-size="10">${v}</text>`;
   s+=`<path d="${line("o")}" fill="none" stroke="#6f6d6a" stroke-width="1.5" stroke-dasharray="4 4"/>`;
-  s+=`<path d="${line("v")}" fill="none" stroke="#81b64c" stroke-width="2.5" class="pg-line"/>`;
+  s+=`<path d="${line("v")}" fill="none" stroke="#81b64c" stroke-width="2.5" class="pg-line" pathLength="2000"/>`;
   pts.forEach((p,k)=>{const r=p.g.heroResult;s+=`<circle cx="${x(k)}" cy="${y(p.v)}" r="5" fill="${r==="win"?"#81b64c":r==="loss"?"#fa412d":"#bdbcba"}" stroke="#262522" stroke-width="2" data-open="${esc(gameKeyOf(p.g))}" style="cursor:pointer"><title>${esc(p.g.date)} vs ${esc(p.g.heroColor==="w"?p.g.black:p.g.white)}: ${p.v}%</title></circle>`});
   return s+`</svg><div class="pg-legend"><span><i style="background:#81b64c"></i>Your accuracy</span><span><i style="background:#6f6d6a"></i>Opponent</span><span>Dots: <b style="color:#81b64c">win</b> · <b style="color:#fa412d">loss</b> · draw</span></div>`;
 }
@@ -1726,7 +1727,7 @@ async function openProgress(tcSel){
   const card=(k,v,sub)=>`<div class="pg-card"><div class="pg-k">${k}</div><div class="pg-v">${v}</div>${sub?`<div class="pg-s">${sub}</div>`:""}</div>`;
   const lastN=S.acc.slice(-5);
   let h=`<div class="pg-tcs" role="tablist" aria-label="Time control">${TCS.filter(([k])=>k==="all"||n[k]).map(([k,l])=>`<button type="button" role="tab" aria-selected="${k===PG_TC}" class="pg-tc${k===PG_TC?" on":""}" data-tc="${k}">${l}<span>${k==="all"?PG_ALL.length:n[k]}</span></button>`).join("")}</div>`;
-  h+=`<div class="pg-cards">${card(tcLabel?tcLabel[0].toUpperCase()+tcLabel.slice(1)+" games":"Games",S.n,`${S.w}W · ${S.l}L${S.d?` · ${S.d}D`:""}`)}${card("Avg accuracy",S.acc.length?avg(S.acc).toFixed(1)+"%":"–",lastN.length>1?`last ${lastN.length}: ${avg(lastN).toFixed(1)}%`:"")}${card("Blunders / game",S.per.blunder.length?avg(S.per.blunder).toFixed(1):"–",S.per.mistake.length?`mistakes: ${avg(S.per.mistake).toFixed(1)}`:"")}${card("Rating",S.elo.length?S.elo[S.elo.length-1]:"–",S.elo.length>1?`started at ${S.elo[0]}`:"")}</div>`;
+  h+=`<div class="pg-cards">${card(tcLabel?tcLabel[0].toUpperCase()+tcLabel.slice(1)+" games":"Games",S.n,`${S.w}W · ${S.l}L${S.d?` · ${S.d}D`:""}`)}${card("Avg accuracy",S.acc.length?avg(S.acc).toFixed(1)+"%":"–",lastN.length>1?`last ${lastN.length}: ${avg(lastN).toFixed(1)}%`:"")}${card("Blunders / game",S.per.blunder.length?avg(S.per.blunder).toFixed(1):"–",S.per.mistake.length?`mistakes: ${avg(S.per.mistake).toFixed(1)}`:"")}${card("Rating",S.elo.length?S.elo[S.elo.length-1]:"–",PG_TC==="all"?(S.elo.length?`${tcOf(games[games.length-1])||"latest"}, last game`:""):S.elo.length>1?`started at ${S.elo[0]}`:"")}</div>`;
   try{const ps=window.puzzleStats?puzzleStats():null;let ld={};try{ld=JSON.parse(localStorage.getItem("gr-lessons")||"{}")}catch(e){}
     const lessons=Object.keys(ld).length,lines=Object.values(ld).reduce((n,v)=>n+Object.keys(v).length,0);
     if(ps)h+=`<div class="pg-cards" style="margin-top:8px">${card("Puzzles tried",ps.attempted,`${ps.total} in your deck`)}${card("Solved first try",ps.attempted?Math.round(ps.firstTry/ps.attempted*100)+"%":"–",ps.due?`${ps.due} due now`:"all caught up")}${card("Openings practiced",lessons,`${lines} line${lines===1?"":"s"}`)}${card("Next step",ps.due?"Puzzles":"Review","" )}</div>`;}catch(e){}
@@ -1883,7 +1884,7 @@ async function refreshRecent(ev){
   if(LIVE_BUSY)return;LIVE_BUSY=true;
   const btns=[document.getElementById("rcRefresh"),document.getElementById("spRefresh")],say=x=>btns.forEach(b=>FX.swap(b,x));
   if(ev)say("Checking…");
-  try{const [live]=await Promise.all([fetchLive(),loadServer()]);LIVE=live;LIVE_FAIL=false;renderRecent();if(ev){say("Up to date");setTimeout(()=>say("Refresh"),1400)}}
+  try{const [live]=await Promise.all([fetchLive(),checkLatest()]);LIVE=live;LIVE_FAIL=false;renderRecent();if(ev){say("Up to date");setTimeout(()=>say("Refresh"),1400)}}
   catch(e){LIVE_FAIL=true; // the browser couldn't reach chess.com: ask the Streamlit server instead
     if(window.ST)window.ST.send({user:HERO,refresh:Date.now()});renderRecent();if(ev)setTimeout(()=>say("Refresh"),ev?900:0)}
   finally{LIVE_BUSY=false}

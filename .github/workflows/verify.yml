@@ -1,0 +1,23 @@
+name: Verify live version (temporary)
+on:
+  push:
+    paths: [".github/workflows/verify.yml"]
+jobs:
+  v:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+      - run: |
+          cat > v.js <<'X'
+          const { chromium } = require("playwright");
+          (async () => { const b = await chromium.launch(), p = await b.newPage({ viewport: { width: 390, height: 844 } }), errs = []; p.on("pageerror", e => errs.push(String(e).slice(0, 200)));
+            await p.route("https://api.chess.com/**", r => r.abort()); // don't use up the list kept for him
+            await p.goto("https://chess-reviewer.streamlit.app/", { waitUntil: "domcontentloaded" }); let f;
+            for (let i = 0; i < 90 && !(f = p.frames().find(x => /chess_review/.test(x.url()))); i++) await p.waitForTimeout(1000);
+            await f.waitForSelector("#spRcList .rc-item", { timeout: 60000 }).catch(() => { });
+            console.log("RES", JSON.stringify(await f.evaluate(() => ({ fast: typeof fetchFresh, paste: !!document.getElementById("spPaste"), clip: document.featurePolicy ? document.featurePolicy.allowsFeature("clipboard-read") : null, rows: [...document.querySelectorAll("#spRcList .rc-item")].map(x => x.innerText.replace(/\s+/g, " ")) }))), "errors", JSON.stringify(errs)); await b.close(); })();
+          X
+          node v.js

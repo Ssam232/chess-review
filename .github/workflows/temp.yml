@@ -1,0 +1,36 @@
+name: Temp
+on:
+  push:
+    branches: [claude/shots-chess-review]
+permissions: {contents: read}
+jobs:
+  sf:
+    runs-on: ubuntu-latest
+    steps:
+      - env: {GH_TOKEN: '${{ github.token }}'}
+        run: |
+          mkdir -p "$RUNNER_TEMP/sf" && cd "$RUNNER_TEMP/sf"
+          BIN=""
+          ok() { [ -n "$1" ] && [ -x "$1" ] && timeout 15 sh -c "printf 'uci\nquit\n' | '$1'" | grep -q uciok; }
+          # Ubuntu's packaged Stockfish first (quick and reliable); the newest official build if that fails
+          if ! ok "$BIN"; then
+            BIN=""
+            # since Stockfish 19 there is one Linux build that picks the right code for the processor itself
+            if timeout 90 gh release download --repo official-stockfish/Stockfish --pattern 'stockfish-linux-x86-64-universal.tar.gz'; then
+              tar xzf ./*.tar.gz && BIN=$(find "$RUNNER_TEMP/sf" -type f -name 'stockfish*' -size +5M ! -name '*.gz' | head -1) && chmod +x "$BIN"
+            fi
+          fi
+          ok "$BIN" || { echo "Couldn't get a working Stockfish"; exit 1; }
+          echo "Using $BIN"
+          echo "STOCKFISH=$BIN" >> "$GITHUB_ENV"
+
+          printf "uci\nposition startpos\ngo depth 12\nquit\n" | (timeout 20 "$BIN"; true) | head -3
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          cat > l.mjs <<'X'
+          import { chromium } from "playwright"; const b = await chromium.launch(), p = await (await b.newContext({viewport:{width:390,height:844},isMobile:true,hasTouch:true})).newPage(); await p.goto("https://chess-reviewer.streamlit.app/"); let f; for (let k=0;k<90&&!f;k++){ f=p.frames().find(x=>/chess_review/.test(x.url())); await p.waitForTimeout(1000); }
+          await f.waitForSelector("#spRcList .rc-item",{timeout:60000}); console.log("NEWCODE", await f.evaluate(() => typeof firstReason)); await b.close();
+          X
+          npm i --no-save playwright >/dev/null 2>&1; npx playwright install --with-deps chromium >/dev/null 2>&1; node l.mjs

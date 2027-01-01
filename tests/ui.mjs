@@ -8,6 +8,7 @@ import fs from "node:fs"; import http from "node:http"; import path from "node:p
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const HERE = path.dirname(fileURLToPath(import.meta.url)), FRONT = path.join(HERE, "..", "frontend"), OUT = process.env.OUT || path.join(HERE, "out");
+const JPG = process.env.JPG === "1"; // smaller pictures
 const ONLY = process.env.ONLY ? new RegExp(process.env.ONLY) : null;
 fs.mkdirSync(OUT, { recursive: true });
 const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json", ".wasm": "application/wasm", ".svg": "image/svg+xml" };
@@ -29,7 +30,7 @@ await Promise.all(Object.entries(SIZES).flatMap(([size, opts]) => files.map(asyn
   page.on("pageerror", e => errs.push(String(e))); page.on("console", m => { if (m.type() === "error" && !/Failed to load resource/.test(m.text())) errs.push("console: " + m.text()); });
   await ctx.route("https://api.chess.com/**", r => mod.chesscom ? mod.chesscom(r) : r.fulfill({ status: 200, contentType: "application/json", headers: { "access-control-allow-origin": "*" }, body: '{"games":[]}' }));
   const ok = (c, label) => { n++; if (!c) bad++; lines.push(`  ${c ? "ok  " : "FAIL"} ${label}`); return !!c; };
-  let k = 0; const shot = async (label, o) => { const f = `${tag}-${String(++k).padStart(2, "0")}-${label.replace(/[^\w]+/g, "-")}.png`; await page.screenshot({ path: path.join(OUT, f), ...o }); };
+  let k = 0; const shot = async (label, o) => { const f = `${tag}-${String(++k).padStart(2, "0")}-${label.replace(/[^\w]+/g, "-")}.${JPG ? "jpg" : "png"}`; await page.screenshot({ path: path.join(OUT, f), ...(JPG ? { type: "jpeg", quality: 62 } : {}), ...o }); };
   try { await page.goto(BASE, { waitUntil: "load" }); await page.waitForFunction(() => window.serverGames && serverGames().length > 0, null, { timeout: 20000 }); await mod.default({ page, shot, ok, size, ctx, BASE }); }
   catch (e) { ok(false, "ran to the end: " + String(e.message || e).split("\n").slice(0, 4).join(" | ")); await shot("crash").catch(() => { }); }
   ok(!errs.length, "no page errors" + (errs.length ? ": " + errs.slice(0, 3).join(" | ") : ""));

@@ -51,8 +51,9 @@ jobs:
           fi
           if ! ok "$BIN"; then
             BIN=""
-            if timeout 90 gh release download --repo official-stockfish/Stockfish --pattern '*ubuntu-x86-64-avx2.tar'; then
-              tar xf ./*.tar && BIN=$(find "$RUNNER_TEMP/sf" -type f -name '*ubuntu-x86-64-avx2' | head -1) && chmod +x "$BIN"
+            # since Stockfish 19 there is one Linux build that picks the right code for the processor itself
+            if timeout 90 gh release download --repo official-stockfish/Stockfish --pattern 'stockfish-linux-x86-64-universal.tar.gz'; then
+              tar xzf ./*.tar.gz && BIN=$(find "$RUNNER_TEMP/sf" -type f -name 'stockfish*' -size +5M ! -name '*.gz' | head -1) && chmod +x "$BIN"
             fi
           fi
           ok "$BIN" || { echo "Couldn't get a working Stockfish"; exit 1; }

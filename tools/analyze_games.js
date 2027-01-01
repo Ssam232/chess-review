@@ -102,10 +102,19 @@ async function getJSON(url, tries = 4) {
 // (/games/live/600/0 etc.) update within seconds and support ETags, so those are what the fast check uses.
 const TCS = new Set(["600/0", "300/0", "60/0"]), ETAGS = {}, LIVE = {};
 const tcKey = tc => { const m = String(tc || "").match(/^(\d+)(?:\+(\d+))?$/); return m ? `${m[1]}/${m[2] || 0}` : null; };
+// Measured Jan 1 2027: chess.com's CDN holds each per-time-control list for a full 30 minutes, but re-checks the
+// month's list at least every 6. So the month's list is asked every minute too, and whichever is fresher wins.
+const MONTH_MS = +(process.env.MONTH_SECONDS || 60) * 1000; let lastMonth = 0;
+function monthLists(now = new Date()) { // this month, and for its first day last month too (a game can end right at the turn)
+  const ym = d => `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`, out = [ym(now)];
+  if (now.getUTCDate() === 1) out.push(ym(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1, 1))));
+  return out;
+}
 async function liveGames() {
-  let changed = false; const out = [];
-  for (const tc of TCS) {
-    const u = `https://api.chess.com/pub/player/${USER.toLowerCase()}/games/live/${tc}`;
+  let changed = false; const out = [], lists = [...TCS].map(tc => "live/" + tc);
+  if (Date.now() - lastMonth >= MONTH_MS) { lastMonth = Date.now(); lists.push(...monthLists()); }
+  for (const list of lists) {
+    const u = `https://api.chess.com/pub/player/${USER.toLowerCase()}/games/${list}`;
     try {
       const r = await fetch(u, { headers: { "User-Agent": `chess-review-bot/1.0 (personal game review for ${USER})`, ...(ETAGS[u] ? { "If-None-Match": ETAGS[u] } : {}) } });
       if (r.status === 304) { out.push(...(LIVE[u] || [])); continue; }

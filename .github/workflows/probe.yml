@@ -1,0 +1,11 @@
+# Temporary: how long does chess.com's CDN keep each public list? One polite request per list per minute.
+name: Cache probe
+on: { push: { branches: ["claude/cache-probe"] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: node tools/probe.js

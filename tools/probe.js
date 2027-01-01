@@ -1,0 +1,3 @@
+const B="https://api.chess.com/pub/player/ssam232",P=["/games/live/600/0","/games/2027/01","/games/2027/01/pgn","/stats",""],E={};
+const H={"User-Agent":"chess-review-bot/1.0 (personal game review for Ssam232)"},s=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{const t0=Date.now();for(let k=0;k<38;k++){const row=[];for(const p of P){const r=await fetch(B+p,{headers:H});await r.arrayBuffer();const h=x=>r.headers.get(x);row.push(`${p||"/profile"}: ${r.status} ${h("cf-cache-status")} age=${h("age")||"-"} ${(h("cache-control")||"").replace("public, ","")} mod=${(h("last-modified")||"").slice(-17,-9)} ray=${(h("cf-ray")||"").slice(-3)}`);await s(300)}console.log(`[${((Date.now()-t0)/60000).toFixed(1)}m] `+row.join(" | "));await s(58000)}})();

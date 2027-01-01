@@ -1,0 +1,22 @@
+# Compares every game in the app with chess.com's own public list: nothing missing, right time control, right clocks.
+# Runs once a day, and by hand from Actions → Audit → Run workflow. A red run means something doesn't match.
+name: Audit
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "20 16 * * *"
+  push:
+    branches: ["claude/**"]
+    paths: ["tools/audit.js", ".github/workflows/audit.yml"]
+permissions:
+  contents: read
+jobs:
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node tools/audit.js

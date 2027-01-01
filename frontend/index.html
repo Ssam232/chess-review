@@ -510,6 +510,7 @@ html.layout-phone #splash{bottom:calc(var(--tabh) + var(--safe))}
 .sp-cta{display:flex;flex-direction:column;align-items:center;gap:8px;margin-top:4px}
 .sp-go{background:#81b64c;color:#fff;border:0;border-radius:12px;padding:15px 34px;font-size:18px;font-weight:800;box-shadow:0 5px 0 #5d8a37;cursor:pointer;transition:transform .12s,box-shadow .12s,background .15s}
 .sp-go:hover{background:#8fc455}.sp-go:active{transform:translateY(3px);box-shadow:0 2px 0 #5d8a37}
+.sp-paste{background:#3c3a37;color:#e8e6e3;border:0;border-radius:8px;padding:10px 18px;min-height:44px;font:700 14px/1.2 inherit;font-family:inherit;cursor:pointer}.sp-paste:hover{background:#484542}
 .sp-hint{font-size:12.5px;color:#8b8987}.sp-hint kbd{font:600 11px system-ui;background:#3c3a37;border-radius:4px;padding:1px 5px;color:#cfcfcd}
 html.touch .sp-hint .kb{display:none}
 .sp-sec{background:rgba(38,37,34,.72);border:1px solid #3c3a37;border-radius:14px;padding:14px}
@@ -683,7 +684,7 @@ html.layout-phone .sp-tile{width:88px;height:88px;border-radius:18px}
       <div class="sp-tile" aria-hidden="true"><i></i><i></i><i></i><i></i><svg viewBox="0 0 45 45"><use href="#p-wN"/></svg><b>!!</b></div>
       <h1 class="sp-title" id="spTitle">Game Review</h1>
       <p class="sp-sub">Drop in a game and get a coach's debrief, a plain reason for every move, and puzzles built from your own mistakes.</p>
-      <div class="sp-cta"><button class="sp-go" id="spNew">Review a game</button><span class="sp-hint"><span class="kb">or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a game copied · </span>PGN from chess.com or lichess</span></div>
+      <div class="sp-cta"><button class="sp-go" id="spNew">Review a game</button><button type="button" class="sp-paste" id="spPaste">Paste game</button><span class="sp-hint"><span class="kb">or press <kbd>Ctrl</kbd>+<kbd>V</kbd> with a game copied · </span>PGN from chess.com or lichess</span></div>
     </div>
     <section class="sp-sec" id="spRecentSec" hidden>
       <div class="sp-sh"><span id="spRecentHead">Your recent chess.com games</span><button type="button" id="spRefresh" title="Check chess.com again">Refresh</button></div>
@@ -1863,13 +1864,15 @@ async function fetchLive(){ // this month and last month, side by side
     .sort((x,y)=>y.end_time-x.end_time).slice(0,12).map(ccGame);
 }
 function gnum(g){const n=String((g&&g.url)||"").split("/").pop();return n||String(g&&g.id||"")}
-function srvFind(g){const k=gnum(g);return serverGames().find(x=>gnum(x)===k||x.id===String(g.id))}
+// chess.com names the same game differently from list to list (a number in one, a long code in another), so players + end time decides
+const gkey=g=>`${g.white}|${g.black}|${g.end}`.toLowerCase();
+function srvFind(g){const k=gnum(g),w=g&&g.white&&g.end?gkey(g):null;return serverGames().find(x=>gnum(x)===k||x.id===String(g.id)||(w&&gkey(x)===w))}
 window.srvFind=srvFind;
 function srvRecent(){return serverGames().map(g=>({id:String(g.id),url:g.url||"",white:g.white,black:g.black,whiteElo:g.whiteElo,blackElo:g.blackElo,heroColor:g.heroColor,
   result:(g.summary&&g.summary.heroResult)||"draw",timeClass:g.timeClass||tcOf(g.summary||{}),end:g.end||0}))}
 function mergedRecent(){
   const st=(window.ST&&window.ST.args&&window.ST.args.recent)||null,map=new Map();
-  for(const src of [LIVE,st,srvRecent()])for(const g of (src||[])){const k=gnum(g);if(!map.has(k))map.set(k,g)}
+  for(const src of [LIVE,st,srvRecent(),FRESH])for(const g of (src||[])){const k=gkey(g);if(!map.has(k))map.set(k,g)}
   if(!map.size)return (LIVE||st)?[]:null;
   return [...map.values()].sort((a,b)=>b.end-a.end).slice(0,12);
 }
@@ -1880,17 +1883,55 @@ function renderRecent(){
   document.getElementById("recentBox").hidden=false;recentRows(document.getElementById("rcList"),a);
   document.getElementById("spRecentSec").hidden=false;recentRows(document.getElementById("spRcList"),a);
 }
+// ---- the fast lane. Measured Jan 1 2027: chess.com keeps handing out the same copy of a list for 30 minutes after anyone
+// asks for it. The watcher and the list above ask all the time, so their copies are often old. These two are left alone until
+// you open the app or tap Refresh, which makes chess.com write a new copy with the game you just finished in it.
+const HOLD=30.5*60e3,GAP=3*60e3,FKEY="gr-fresh";let FRESH=[],FSTATE={at:{}},FTOLD=new Set();
+try{const s=JSON.parse(localStorage.getItem(FKEY)||"null");if(s&&s.hero===HERO.toLowerCase()&&s.at){FSTATE=s;FRESH=s.games||[]}}catch(e){}
+function pgnGames(txt){ // a month of games as one PGN file -> the newest few, in the same shape as the other lists
+  const out=[];for(const p of String(txt).split(/\n(?=\[Event )/)){const h={};for(const m of p.matchAll(/^\[(\w+) "([^"]*)"\]/gm))h[m[1]]=m[2];
+    const end=Date.parse(`${(h.EndDate||h.UTCDate||"").replace(/\./g,"-")}T${h.EndTime||h.UTCTime||""}Z`)/1000;
+    if(!h.White||!h.Black||!end||(h.Variant&&h.Variant!=="Standard"))continue;
+    const hero=h.White.toLowerCase()===HERO.toLowerCase()?"w":"b",r=h.Result;
+    out.push({id:String(h.Link||"").split("/").pop()||"pgn"+end,url:h.Link||"",pgn:p.trim(),white:h.White,black:h.Black,whiteElo:h.WhiteElo||"",blackElo:h.BlackElo||"",
+      heroColor:hero,result:r==="1/2-1/2"?"draw":(r==="1-0")===(hero==="w")?"win":"loss",timeClass:Shared.timeClass(h.TimeControl)||"",end})}
+  return out.sort((a,b)=>b.end-a.end).slice(0,6)}
+window.pgnGames=pgnGames;
+async function fetchFresh(byHand){
+  const u=HERO.toLowerCase(),now=Date.now(),d=new Date(),ym=`${d.getUTCFullYear()}/${String(d.getUTCMonth()+1).padStart(2,"0")}`;
+  if(FSTATE.hero!==u){FSTATE={hero:u,at:{}};FRESH=[]}
+  const asked=Math.max(0,...Object.values(FSTATE.at));if(!byHand&&now-asked<GAP)return false; // flicking between apps shouldn't use these up
+  const tc=String((((mergedRecent()||[]).find(g=>g.pgn)||{}).pgn||"").match(/\[TimeControl "(\d+)(?:\+(\d+))?"\]/)?`${RegExp.$1}/${RegExp.$2||0}`:"600/0");
+  const list=[ym+"/pgn","live/"+tc].find(l=>now-(FSTATE.at[l]||0)>=HOLD);if(!list)return false;
+  FSTATE.at[list]=now;
+  try{const ctl=new AbortController(),tm=setTimeout(()=>ctl.abort(),12000);let got=[];
+    try{const r=await fetch(`https://api.chess.com/pub/player/${encodeURIComponent(u)}/games/${list}`,{signal:ctl.signal});
+      if(r.ok)got=list.endsWith("pgn")?pgnGames(await r.text()):((await r.json()).games||[]).filter(g=>g.pgn&&(g.rules||"chess")==="chess").sort((a,b)=>b.end_time-a.end_time).slice(0,6).map(ccGame);
+      else if(r.status!==404)delete FSTATE.at[list]}finally{clearTimeout(tm)}
+    const seen=new Set();FRESH=got.concat(FRESH).sort((a,b)=>b.end-a.end).filter(g=>!seen.has(gkey(g))&&seen.add(gkey(g))).slice(0,6);
+  }catch(e){delete FSTATE.at[list];return false}
+  try{localStorage.setItem(FKEY,JSON.stringify({...FSTATE,games:FRESH}))}catch(e){}
+  return true}
+window.fetchFresh=fetchFresh;
+async function topUp(byHand){ // look for a just-finished game, and say so when there is one
+  const before=new Set((mergedRecent()||[]).map(gkey)),asked=await fetchFresh(byHand);if(asked)renderRecent();
+  const n=(mergedRecent()||[])[0];
+  if(asked&&n&&!before.has(gkey(n))&&!srvFind(n)&&!FTOLD.has(gkey(n))&&Date.now()/1000-n.end<6*3600){FTOLD.add(gkey(n));
+    alertBox(`Found your game vs ${n.heroColor==="b"?n.white:n.black}. Tap it to review`,"ok");return true}
+  return false}
 async function refreshRecent(ev){
   if(LIVE_BUSY)return;LIVE_BUSY=true;
   const btns=[document.getElementById("rcRefresh"),document.getElementById("spRefresh")],say=x=>btns.forEach(b=>FX.swap(b,x));
   if(ev)say("Checking…");
-  try{const [live]=await Promise.all([fetchLive(),checkLatest()]);LIVE=live;LIVE_FAIL=false;renderRecent();if(ev){say("Up to date");setTimeout(()=>say("Refresh"),1400)}}
+  try{const [live]=await Promise.all([fetchLive(),checkLatest()]);const had=new Set((mergedRecent()||[]).map(gkey));LIVE=live;LIVE_FAIL=false;renderRecent();
+    const top=(mergedRecent()||[])[0],got=top&&!had.has(gkey(top)),found=(ev&&!got)||ev===undefined?await topUp(!!ev):false;
+    if(ev){say("Up to date");setTimeout(()=>say("Refresh"),1400);if(!got&&!found)alertBox("chess.com hasn't listed anything newer yet. To skip the wait, copy the game's PGN there and tap Paste game",'info')}}
   catch(e){LIVE_FAIL=true; // the browser couldn't reach chess.com: ask the Streamlit server instead
     if(window.ST)window.ST.send({user:HERO,refresh:Date.now()});renderRecent();if(ev)setTimeout(()=>say("Refresh"),ev?900:0)}
   finally{LIVE_BUSY=false}
 }
 setTimeout(()=>refreshRecent(),0);
-setInterval(()=>{const s=document.getElementById("splash");if(document.visibilityState==="visible"&&s&&!s.hidden)refreshRecent()},120000);
+setInterval(()=>{const s=document.getElementById("splash");if(document.visibilityState==="visible"&&s&&!s.hidden)refreshRecent(false)},120000);
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")refreshRecent()});
 function onStreamlitArgs(a){
   renderRecent();
@@ -1960,6 +2001,10 @@ window.saveState=saveState;
 function hideSplash(){const s=document.getElementById("splash");if(!s||s.hidden)return;s.hidden=true;document.documentElement.classList.remove("splash-on");if(GAME_LOADED&&D)document.title=`Game Review · ${D.headers.White} vs ${D.headers.Black}`}
 window.onModeChange=m=>{saveState();if(m==="review"){if(GAME_LOADED)hideSplash();else showSplash()}else hideSplash()};
 document.getElementById("spNew").onclick=()=>openImport("");
+// straight from the clipboard: no waiting for chess.com's lists at all
+document.getElementById("spPaste").onclick=async()=>{let txt="";try{txt=await navigator.clipboard.readText()}catch(e){openImport("");return} // not allowed here: the paste box does it
+  let g=null;try{g=Analyzer.parseGame(txt)}catch(e){}
+  if(g&&g.moves&&g.moves.length)runAnalysis(g,+document.getElementById("depthIn").value||18);else{openImport("");alertBox("No game on the clipboard. Copy the PGN first, then paste it here",'info')}};
 document.getElementById("spAll").onclick=()=>openLibrary();
 document.getElementById("spWho").onclick=()=>{openImport("");setTimeout(()=>{const u=document.getElementById("heroIn");if(u){u.focus();u.select()}},60)};
 document.querySelectorAll(".sp-card").forEach(c=>c.onclick=()=>{const g=c.dataset.go;if(g==="prog"){openProgress();return}setMode(g)});

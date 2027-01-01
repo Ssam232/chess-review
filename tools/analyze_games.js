@@ -102,8 +102,9 @@ async function getJSON(url, tries = 4) {
 // (/games/live/600/0 etc.) update within seconds and support ETags, so those are what the fast check uses.
 const TCS = new Set(["600/0", "300/0", "60/0"]), ETAGS = {}, LIVE = {};
 const tcKey = tc => { const m = String(tc || "").match(/^(\d+)(?:\+(\d+))?$/); return m ? `${m[1]}/${m[2] || 0}` : null; };
-// Measured Jan 1 2027: chess.com's CDN holds each per-time-control list for a full 30 minutes, but re-checks the
-// month's list at least every 6. So the month's list is asked every minute too, and whichever is fresher wins.
+// Measured Jan 1 2027: once asked for, chess.com hands out the same copy of any list for 30 minutes (and can refill it
+// from another copy that is itself old). Asking more often doesn't help, so this takes whichever of the lists is fresher.
+// The month's PGN list is left alone on purpose: the app asks for it when you open it, and it's only fresh if nobody did before.
 const MONTH_MS = +(process.env.MONTH_SECONDS || 60) * 1000; let lastMonth = 0;
 function monthLists(now = new Date()) { // this month, and for its first day last month too (a game can end right at the turn)
   const ym = d => `${d.getUTCFullYear()}/${String(d.getUTCMonth() + 1).padStart(2, "0")}`, out = [ym(now)];

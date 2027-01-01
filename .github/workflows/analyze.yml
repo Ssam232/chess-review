@@ -1,4 +1,4 @@
-# Keeps a watcher running that checks chess.com every 4 minutes and analyzes each finished game
+# Keeps a watcher running that checks chess.com every 15 seconds and analyzes each finished game
 # right away, so the review is ready when you open the app.
 #
 # GitHub stops any job after 6 hours, so each watcher runs for about 5h40m and then starts the next
@@ -14,7 +14,10 @@ on:
     branches: [main]
     paths:
       - ".github/workflows/analyze.yml"
-      - "tools/**"
+      - "tools/analyze_games.js"
+      - "tools/keep_awake.js"
+      - "frontend/analyzer.js"
+      - "frontend/shared.js"
   workflow_dispatch:
     inputs:
       days:

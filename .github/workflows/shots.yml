@@ -1,0 +1,16 @@
+name: Shots
+on: { push: { branches: ["claude/shots-dev"] } }
+permissions: { contents: read }
+concurrency: { group: shots, cancel-in-progress: true }
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm install --no-save --no-audit --no-fund playwright >/dev/null 2>&1 && npx playwright install --with-deps chromium >/dev/null 2>&1
+      - run: JPG=1 ONLY="$(cat .shots-only 2>/dev/null)" OUT=/tmp/shots node tests/ui.mjs
+      - if: always()
+        run: cd /tmp/shots && for f in *.jpg; do echo "@@FILE $f"; base64 -w 4000 "$f"; done; echo "@@END"
